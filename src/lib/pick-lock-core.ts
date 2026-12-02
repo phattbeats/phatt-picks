@@ -11,9 +11,13 @@
  *   - At seal time they choose PUBLIC (everyone can see the calls right away,
  *     before the stage locks) or HIDDEN (under wraps until the stage locks, exactly
  *     like an unsealed player).
- *   - HIDDEN → PUBLIC is allowed later. PUBLIC → HIDDEN and unsealing are not:
- *     once calls have been shown they can't be taken back, so nobody can publish
- *     a set to sway the room and then quietly swap it.
+ *   - HIDDEN → PUBLIC is allowed later. PUBLIC → HIDDEN is not: once calls have
+ *     been shown they can't be taken back into hiding.
+ *   - ONE-TIME SWAP (PHA-5641): each player may unseal a stage once, while it is
+ *     still open, to fix a mistaken seal, then edit and reseal. A second unseal
+ *     is refused. A stage that was sealed PUBLIC must be resealed public, and the
+ *     reseal is marked "swapped" wherever it is shown, so nobody can quietly
+ *     publish a set to sway the room and then swap it.
  *
  * The playoffs are one pick'em stage (#1016/#1204): QF, SF and GF are filled and
  * locked together, so they are sealed together as ONE unit keyed on the
@@ -73,6 +77,8 @@ export interface SealView {
   lockedAt: string; // ISO
   /** Valve's in-game picks changed away from the sealed set after matching it. */
   steamDiverged: boolean;
+  /** This seal is a reseal: the one-time swap is spent. */
+  swapped: boolean;
 }
 
 export function isPublicSeal(seal: SealLike | null | undefined): boolean {
@@ -85,7 +91,8 @@ export type SealRejection =
   | "already_sealed"
   | "not_sealed"
   | "public_is_final" // public → hidden is refused
-  | "seal_is_final" // unsealing is refused
+  | "seal_is_final" // unsealing is refused (the one-time swap is spent)
+  | "reseal_must_be_public" // a stage that was sealed public reseals public
   | "picks_sealed" // an edit to a sealed unit
   | "bad_visibility";
 
@@ -103,9 +110,13 @@ export function canSeal(input: {
   total: number;
   existing: SealLike | null;
   visibility: unknown;
+  /** The one-time swap already opened a seal on this unit (its prior visibility). */
+  priorSwap?: { priorVisibility: string } | null;
 }): SealDecision {
-  if (!parseVisibility(input.visibility)) return reject("bad_visibility", 400);
+  const v = parseVisibility(input.visibility);
+  if (!v) return reject("bad_visibility", 400);
   if (input.existing) return reject("already_sealed");
+  if (input.priorSwap?.priorVisibility === "public" && v !== "public") return reject("reseal_must_be_public");
   if (!input.stageWritable) return reject("stage_locked");
   if (input.total <= 0 || input.filled < input.total) return reject("incomplete");
   return { ok: true };
@@ -125,9 +136,21 @@ export function canChangeVisibility(existing: SealLike | null, next: unknown): S
   return { ok: true };
 }
 
-/** Unsealing is never allowed — a seal is a commitment. */
-export function canUnseal(): SealDecision {
-  return reject("seal_is_final");
+/**
+ * The one-time swap (PHA-5641): unseal so the calls can be edited and resealed.
+ * Only with a seal, only while the stage is still open, and only once per unit
+ * per event (`swapUsed` = a PickLockSwap ledger row exists, or the seal itself
+ * is already a reseal).
+ */
+export function canUnseal(input: {
+  existing: { swappedAt?: Date | string | null } | null;
+  stageWritable: boolean;
+  swapUsed: boolean;
+}): SealDecision {
+  if (!input.existing) return reject("not_sealed", 404);
+  if (input.swapUsed || input.existing.swappedAt) return reject("seal_is_final");
+  if (!input.stageWritable) return reject("stage_locked");
+  return { ok: true };
 }
 
 /** Edits to a sealed unit are refused; an unsealed unit defers to the stage gate. */

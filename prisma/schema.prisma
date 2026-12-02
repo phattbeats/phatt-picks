@@ -38,6 +38,7 @@ model Player {
   rankSnapshots     RankSnapshot[]
   notificationReads NotificationRead[]
   pickLocks         PickLock[]
+  pickLockSwaps     PickLockSwap[]
   fantasyLineups    FantasyLineup[]
   fantasyTeams      FantasyTeam[]
 }
@@ -110,8 +111,8 @@ model RankSnapshot {
 // further edit to that stage for that player, and the player chooses whether
 // the sealed calls are visible to everyone right away ("public") or stay under
 // wraps until the stage locks like everyone else's ("hidden"). Hidden → public
-// is allowed later; public → hidden and unsealing are not (no
-// influence-then-switch). `sectionId` is the seal UNIT: a Swiss section id, or
+// is allowed later; public → hidden is not. Unsealing is allowed ONCE per
+// stage while it is open (the one-time swap, PickLockSwap, PHA-5641). `sectionId` is the seal UNIT: a Swiss section id, or
 // the Quarterfinals id for the whole playoff bracket (sealed as one stage).
 // `initialVisibility` keeps the choice made at seal time for the analytics
 // split even after a hidden → public switch (`publicAt`). The steam* columns
@@ -129,11 +130,29 @@ model PickLock {
   publicAt          DateTime? // when it became public (= lockedAt for public seals)
   steamMatchedAt    DateTime? // last time Valve's picks were seen matching the sealed set
   steamDivergedAt   DateTime? // Valve's picks changed away from the sealed set after a match
+  swappedAt         DateTime? // a RESEAL after the one-time swap (PHA-5641): no swap left
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
   @@unique([playerId, eventId, sectionId])
   @@index([eventId, sectionId])
+}
+
+// The one-time seal swap ledger (PHA-5641): a player may unseal a stage ONCE
+// while it is still open, edit, and reseal. The row outlives the deleted
+// PickLock so the swap can't be used twice. `priorVisibility` = "public" forces
+// the reseal to be public too (shown calls can't be taken back into hiding).
+model PickLockSwap {
+  id              String   @id @default(cuid())
+  playerId        String
+  player          Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  eventId         Int
+  sectionId       Int      // seal unit
+  priorVisibility String   // "public" | "hidden": the seal that was opened
+  priorLockedAt   DateTime
+  usedAt          DateTime @default(now())
+
+  @@unique([playerId, eventId, sectionId])
 }
 
 // Cached layout/predictions from Valve API — refreshed periodically during event

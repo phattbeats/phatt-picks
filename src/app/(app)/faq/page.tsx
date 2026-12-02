@@ -120,8 +120,10 @@ const CATEGORIES = [
               they stay private until the stage locks, like everyone else&apos;s.
             </p>
             <p>
-              Sealed calls can&apos;t be changed. You can switch Hidden to Public later, but Public is
-              final, so nobody can sway the room and then backtrack.
+              Sealing locks your calls in. If you seal by mistake you get <b>one swap</b> per stage:
+              unseal once before the stage locks, fix your calls and reseal. The reseal is permanent.
+              You can switch Hidden to Public later, but Public can&apos;t go back to hidden, and a
+              public stage you swap reseals public and is marked Swapped.
             </p>
           </>
         ),

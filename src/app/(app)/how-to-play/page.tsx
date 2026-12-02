@@ -20,8 +20,8 @@ export const dynamic = "force-dynamic";
  *                          12/10/7 playoffs; 135 perfect) via scoring.ts
  *   • the 2 / 6 / 2 calls — swiss-bucket-core.ts bucketSwissSlots(10)
  *   • lock & reveal       — reveal-core.ts (picks are revealed iff not writable)
- *   • sealing             — pick-lock-core.ts (full stage only; public is final,
- *                          hidden → public allowed, no unseal)
+ *   • sealing             — pick-lock-core.ts (full stage only; public stays public,
+ *                          hidden → public allowed, one swap per stage)
  *   • coins               — challenge-coin-core.ts (≥1 real pick + Major
  *                          concluded; finish rank slots → tier)
  * Singapore stage day-splits are unpublished (events-core), so only the dated
@@ -251,7 +251,7 @@ export default async function HowToPlayPage() {
         </div>
         <div className="sgc-flow five">
           <div><span className="k">Open</span><span className="t">Call it</span><p>Make and change picks freely. Nobody sees yours unless you seal them public.</p></div>
-          <div><span className="k">Optional</span><span className="t">Seal</span><p>Happy with a full stage? Seal it. <b>Public</b> shows your calls on your profile and in head-to-head right away. <b>Hidden</b> waits for the lock. Sealed calls can&apos;t change, and public is final.</p></div>
+          <div><span className="k">Optional</span><span className="t">Seal</span><p>Happy with a full stage? Seal it. <b>Public</b> shows your calls on your profile and in head-to-head right away. <b>Hidden</b> waits for the lock. Sealing locks your calls in: you get <b>one swap</b> per stage to fix a mistake, then the reseal is permanent.</p></div>
           <div><span className="k">First match</span><span className="t">Locked</span><p>Picks freeze the moment the stage starts, sealed or not.</p></div>
           <div><span className="k">At lock</span><span className="t">Reveal</span><p>Every remaining call goes public: consensus, bold calls, who faded whom.</p></div>
           <div><span className="k">Results land</span><span className="t">Scored</span><p>Points update live, the board redraws, the next stage opens.</p></div>
