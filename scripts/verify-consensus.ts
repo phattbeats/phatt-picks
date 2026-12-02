@@ -21,6 +21,7 @@ import {
   shareFor,
   buildBucketConsensus,
   bucketShareFor,
+  bucketCallShare,
   type ConsensusPickRow,
   type BucketPickRow,
 } from "../src/lib/consensus-core.ts";
@@ -146,6 +147,25 @@ check("a different playoff match (group 10) is separate", bucketShareFor(poBc, 2
 
 check("bucketShareFor with pickId 0 → null", bucketShareFor(bc, 105, 271, 8, 0) === null);
 check("bucketShareFor on a team nobody picked → null", bucketShareFor(bc, 105, 271, 8, 999) === null);
+
+console.log("\nrecap call share - a resolved team counts across its whole bucket (PHA-5642)");
+// 100T (77) advanced; the outcome row put them in advancing slot 5. Players put
+// them in slots 2, 3, 5 and 7 — all four called it. Per-slot said "1 of 5".
+const adv: BucketPickRow[] = [
+  { playerId: "p1", sectionId: 106, groupId: 300, slotIndex: 2, pickId: 77 },
+  { playerId: "p2", sectionId: 106, groupId: 300, slotIndex: 3, pickId: 77 },
+  { playerId: "p3", sectionId: 106, groupId: 300, slotIndex: 5, pickId: 77 },
+  { playerId: "p4", sectionId: 106, groupId: 300, slotIndex: 7, pickId: 77 },
+  { playerId: "p5", sectionId: 106, groupId: 300, slotIndex: 5, pickId: 41 },
+  { playerId: "p5", sectionId: 106, groupId: 300, slotIndex: 0, pickId: 77 }, // 3:0 call, separate bucket
+];
+const advBc = buildBucketConsensus(adv);
+const call = bucketCallShare(advBc, 106, 300, 5, 77)!;
+check("100T advancing: 4 of 5 called it (not 1 of 5)", call.count === 4 && call.total === 5 && call.pct === 80);
+check("same answer from any advancing slot", bucketCallShare(advBc, 106, 300, 2, 77)!.count === 4);
+check("unpicked winner reads 0 of N, not null", bucketCallShare(advBc, 106, 300, 5, 999)!.count === 0);
+check("3:0 bucket counted separately", bucketCallShare(advBc, 106, 300, 1, 77)!.count === 1);
+check("untouched bucket → null", bucketCallShare(advBc, 106, 300, 8, 77) === null);
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

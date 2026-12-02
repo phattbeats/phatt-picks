@@ -53,9 +53,9 @@ export interface StageWrappedBestCall {
   teamName: string;
   /** Swiss bucket tag, e.g. "3:0" / "0:3"; null for untagged/playoff slots. */
   tag: string | null;
-  /** Field share % who also made this exact call. */
+  /** Field share % who also made this call (same team, same Swiss bucket). */
   pct: number;
-  /** How many of the field also got it right, out of how many picked the slot. */
+  /** Distinct players who made this call, out of those who filled the bucket (PHA-5642). */
   count: number;
   total: number;
 }
@@ -474,7 +474,7 @@ export function buildStageWrappedDeck(
         headline: `${bc.teamName}${tag}`,
         figure: `${bc.pct}%`,
         figureCaption: `of the field had it`,
-        body: `Your sharpest read of the stage — only ${bc.count}/${bc.total} of the players who picked this slot got it right.`,
+        body: `Your sharpest read of the stage — only ${bc.count} of ${bc.total} players made the same call.`,
         teamLogos: logosFor([bc.pickId]),
         autoAdvanceMs: AUTO_MS,
       });
