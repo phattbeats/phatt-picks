@@ -5,7 +5,8 @@
  *   - sealing is allowed only while the stage is open, complete, and once
  *   - edits to a sealed stage are rejected (stage gate still wins when closed)
  *   - visibility gate: stage lock OR self OR public seal; a hidden seal hides
- *   - hidden → public allowed; public → hidden and unseal rejected
+ *   - hidden → public allowed; public → hidden rejected
+ *   - one-time swap: unseal once while open; reseal of a public seal stays public
  *   - the Steam mirror skips sealed units and flags divergence only after a match
  *   - playoffs seal as one unit; metrics maths
  *
@@ -100,7 +101,17 @@ check("public → public no-op", (() => {
   return d.ok && d.noop === true;
 })());
 check("change without a seal → not_sealed", reason(canChangeVisibility(null, "public")) === "not_sealed");
-check("unseal always rejected", reason(canUnseal()) === "seal_is_final");
+
+console.log("\npick-lock - one-time swap (PHA-5641)");
+check("unseal hidden seal, open, unused → ok", reason(canUnseal({ existing: hid, stageWritable: true, swapUsed: false })) === "ok");
+check("unseal public seal, open, unused → ok", reason(canUnseal({ existing: pub, stageWritable: true, swapUsed: false })) === "ok");
+check("second unseal (ledger) → seal_is_final", reason(canUnseal({ existing: hid, stageWritable: true, swapUsed: true })) === "seal_is_final");
+check("unseal a reseal → seal_is_final", reason(canUnseal({ existing: { swappedAt: new Date() }, stageWritable: true, swapUsed: false })) === "seal_is_final");
+check("unseal after stage locked → stage_locked", reason(canUnseal({ existing: hid, stageWritable: false, swapUsed: false })) === "stage_locked");
+check("unseal without a seal → not_sealed", reason(canUnseal({ existing: null, stageWritable: true, swapUsed: false })) === "not_sealed");
+check("reseal after public swap must be public", reason(canSeal({ stageWritable: true, filled: 8, total: 8, existing: null, visibility: "hidden", priorSwap: { priorVisibility: "public" } })) === "reseal_must_be_public");
+check("reseal after public swap, public → ok", reason(canSeal({ stageWritable: true, filled: 8, total: 8, existing: null, visibility: "public", priorSwap: { priorVisibility: "public" } })) === "ok");
+check("reseal after hidden swap, hidden → ok", reason(canSeal({ stageWritable: true, filled: 8, total: 8, existing: null, visibility: "hidden", priorSwap: { priorVisibility: "hidden" } })) === "ok");
 
 console.log("\npick-lock - Steam mirror skips sealed units");
 const snapshot = new Map<string, number>([

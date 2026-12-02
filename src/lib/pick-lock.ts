@@ -21,6 +21,7 @@ type SealRow = {
   visibility: string;
   lockedAt: Date;
   steamDivergedAt: Date | null;
+  swappedAt?: Date | null;
 };
 
 export function toSealView(row: SealRow | null | undefined): SealView | null {
@@ -30,6 +31,7 @@ export function toSealView(row: SealRow | null | undefined): SealView | null {
     visibility: row.visibility === "public" ? "public" : "hidden",
     lockedAt: row.lockedAt.toISOString(),
     steamDiverged: row.steamDivergedAt != null,
+    swapped: row.swappedAt != null,
   };
 }
 
@@ -86,4 +88,11 @@ export async function unitWriteGate(eventId: number, unit: number) {
 export function unitLockAtMs(eventId: number, unit: number): number | null {
   const iso = lockTimeForSection(unit, getEventConfig(eventId)?.lockSchedule);
   return iso ? Date.parse(iso) : null;
+}
+
+/** The one-time swap ledger row for (player, unit), or null if the swap is unused. */
+export async function getSwap(playerId: string, eventId: number, sectionId: number) {
+  return prisma.pickLockSwap.findUnique({
+    where: { playerId_eventId_sectionId: { playerId, eventId, sectionId: sealUnitFor(sectionId) } },
+  });
 }

@@ -82,3 +82,7 @@
   font-size: 13px; color: var(--ink-hi); text-decoration: none;
 }
 .cmp-shared a:hover { border-color: var(--tac-green); }
+
+/* One-time swap: explicit acknowledgement before sealing / unsealing (PHA-5641) */
+.sgs-sheet .sgs-ack { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+.sgs-sheet .sgs-ack input { margin-top: 2px; width: 18px; height: 18px; accent-color: var(--ember); flex-shrink: 0; }

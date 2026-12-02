@@ -3,13 +3,19 @@
  *
  *   POST   { sectionId, visibility: "public" | "hidden" } → seal the stage
  *   PATCH  { sectionId, visibility: "public" }            → hidden → public
- *   DELETE                                                → always 409 (final)
+ *   DELETE { sectionId }                                  → one-time swap: unseal
+ *                                                           (once per stage, while open)
  *
  * `sectionId` may be any section in the unit (a playoff round seals the whole
  * bracket). Sealing requires the stage to still be open (same gate as POST
  * /api/picks) and every slot in the unit to hold a call. Once sealed, POST
  * /api/picks refuses edits to the unit with 409 `picks_sealed`, and the Steam
  * mirror stops overwriting it.
+ *
+ * One-time swap (PHA-5641): DELETE removes the seal and writes a PickLockSwap
+ * ledger row in one transaction, so a second DELETE on the unit is refused
+ * (`seal_is_final`). The reseal (POST) is stamped `swappedAt`, and a unit that
+ * was sealed public must reseal public (`reseal_must_be_public`).
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -25,7 +31,7 @@ import {
   parseVisibility,
   sealUnitFor,
 } from "@/lib/pick-lock-core";
-import { getSeal, toSealView, unitWriteGate } from "@/lib/pick-lock";
+import { getSeal, getSwap, toSealView, unitWriteGate } from "@/lib/pick-lock";
 
 async function readBody(req: NextRequest): Promise<{ sectionId: number; visibility: unknown } | null> {
   try {
@@ -55,7 +61,11 @@ export async function POST(req: NextRequest) {
   const unit = sealUnitFor(body.sectionId);
   const playerId = g.session.playerId;
 
-  const [existing, gate] = await Promise.all([getSeal(playerId, eventId, unit), unitWriteGate(eventId, unit)]);
+  const [existing, gate, priorSwap] = await Promise.all([
+    getSeal(playerId, eventId, unit),
+    unitWriteGate(eventId, unit),
+    getSwap(playerId, eventId, unit),
+  ]);
   const rows = gate.sectionIds.length
     ? await prisma.pick.findMany({
         where: { playerId, eventId, sectionId: { in: gate.sectionIds } },
@@ -70,6 +80,7 @@ export async function POST(req: NextRequest) {
     total: gate.total,
     existing,
     visibility: body.visibility,
+    priorSwap,
   });
   if (!decision.ok) {
     return NextResponse.json({ error: decision.reason, filled, total: gate.total }, { status: decision.status });
@@ -89,6 +100,7 @@ export async function POST(req: NextRequest) {
         publicAt: visibility === "public" ? now : null,
         // Already on Steam at seal time → a later in-game change is detectable.
         steamMatchedAt: initialSteamMatched(rows) ? now : null,
+        swappedAt: priorSwap ? priorSwap.usedAt : null,
       },
     });
     return NextResponse.json({ ok: true, seal: toSealView(row) });
@@ -117,7 +129,39 @@ export async function PATCH(req: NextRequest) {
   return NextResponse.json({ ok: true, seal: toSealView(row) });
 }
 
-export async function DELETE() {
-  const d = canUnseal();
-  return NextResponse.json({ error: d.ok ? null : d.reason }, { status: d.ok ? 200 : d.status });
+export async function DELETE(req: NextRequest) {
+  const g = await guard(req);
+  if ("error" in g) return g.error;
+  const body = await readBody(req);
+  if (!body) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+
+  const eventId = currentEventId();
+  const unit = sealUnitFor(body.sectionId);
+  const playerId = g.session.playerId;
+  const [existing, gate, swap] = await Promise.all([
+    getSeal(playerId, eventId, unit),
+    unitWriteGate(eventId, unit),
+    getSwap(playerId, eventId, unit),
+  ]);
+  const decision = canUnseal({ existing, stageWritable: gate.writable, swapUsed: swap != null });
+  if (!decision.ok) return NextResponse.json({ error: decision.reason }, { status: decision.status });
+
+  try {
+    // The ledger's unique key is what keeps the swap single-use under a race.
+    await prisma.$transaction([
+      prisma.pickLockSwap.create({
+        data: {
+          playerId,
+          eventId,
+          sectionId: unit,
+          priorVisibility: existing!.visibility,
+          priorLockedAt: existing!.lockedAt,
+        },
+      }),
+      prisma.pickLock.delete({ where: { id: existing!.id } }),
+    ]);
+  } catch {
+    return NextResponse.json({ error: "seal_is_final" }, { status: 409 });
+  }
+  return NextResponse.json({ ok: true, seal: null, priorVisibility: existing!.visibility });
 }
