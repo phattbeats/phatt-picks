@@ -41,6 +41,7 @@ interface WriteResult {
   skipped?: WriteSkip;
   degraded?: boolean;
   escalate?: boolean;
+  conflict?: boolean;
   status?: number;
   error?: string; // #853: Valve response body for non-200, surfaced into the pill
 }
@@ -88,6 +89,13 @@ function describe(r: WriteResult | null, unsaved: boolean, initiallySynced: bool
   // Partial success: some picks landed before the failure. Lead with the
   // synced count so the pill doesn't read as a total wipeout when 8/10 worked.
   const partial = r.synced > 0 ? `${r.synced} synced · ` : "";
+  if (r.conflict) {
+    // PHA-5647: a swap/rotation Steam couldn't take in this order — not an outage.
+    return {
+      pill: `${partial}Swap conflict — Steam still has a team in its old slot. Saved locally; tap Lock in to retry`,
+      pillTone: "warn",
+    };
+  }
   if (r.degraded) {
     const detail = r.error ? ` (${r.error.slice(0, 80)})` : "";
     return {

@@ -245,19 +245,34 @@ export async function uploadTournamentPredictions(
   steamidkey: string,
   picks: UploadPick[],
 ): Promise<SinglePickResult[]> {
+  const upload = pacedPickUploader(event, steamId, steamidkey);
   const out: SinglePickResult[] = [];
-  for (let i = 0; i < picks.length; i++) {
-    if (i > 0) await sleep(PICK_UPLOAD_DELAY_MS);
-    let result = await uploadSinglePick(event, steamId, steamidkey, picks[i]);
+  for (const pick of picks) out.push(await upload(pick));
+  return out;
+}
+
+/**
+ * One-pick-at-a-time uploader with the same pacing and transient retry as
+ * {@link uploadTournamentPredictions}, for callers that decide the next pick
+ * from the previous result (the swap-safe stage plan, PHA-5647).
+ */
+export function pacedPickUploader(
+  event: number,
+  steamId: string,
+  steamidkey: string,
+): (pick: UploadPick) => Promise<SinglePickResult> {
+  let calls = 0;
+  return async (pick) => {
+    if (calls++ > 0) await sleep(PICK_UPLOAD_DELAY_MS);
+    let result = await uploadSinglePick(event, steamId, steamidkey, pick);
     for (
       let attempt = 0;
       attempt < MAX_RETRIES && !result.ok && RETRYABLE_STATUSES.has(result.status);
       attempt++
     ) {
       await sleep(RETRY_DELAY_MS);
-      result = await uploadSinglePick(event, steamId, steamidkey, picks[i]);
+      result = await uploadSinglePick(event, steamId, steamidkey, pick);
     }
-    out.push(result);
-  }
-  return out;
+    return result;
+  };
 }

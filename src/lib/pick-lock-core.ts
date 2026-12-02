@@ -329,3 +329,24 @@ export function fmtLead(ms: number | null): string {
   if (h < 48) return `${h}h ${m % 60}m`;
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
+
+/**
+ * PHA-5647: a mirror must never overwrite a pick the player set on HOTLINE that
+ * hasn't reached Steam yet. `unsyncedLocal` maps slotKey → pickId for rows still
+ * isLocal. A Valve pick for such a slot is held back when it disagrees with the
+ * local pick (the local one is newer and waiting to sync); when it agrees, it's
+ * mirrored, which simply confirms the row is on Steam.
+ */
+export function holdBackUnsynced<T extends SlotPick>(
+  preds: T[],
+  unsyncedLocal: ReadonlyMap<string, number>,
+): { mirror: T[]; heldBack: T[] } {
+  const mirror: T[] = [];
+  const heldBack: T[] = [];
+  for (const p of preds) {
+    const local = unsyncedLocal.get(slotKey(p.sectionId, p.groupId, p.slotIndex));
+    if (local !== undefined && local !== 0 && local !== p.pickId) heldBack.push(p);
+    else mirror.push(p);
+  }
+  return { mirror, heldBack };
+}

@@ -23,11 +23,11 @@ import { getDecryptedAuthCode } from "@/lib/authcode";
 import {
   fetchTournamentItems,
   fetchTournamentPredictions,
-  uploadTournamentPredictions,
+  pacedPickUploader,
   ValveApiError,
 } from "@/lib/valve";
 import { buildItemIdMap } from "@/lib/items";
-import { isPickemOpen } from "@/lib/layout-state";
+import { isPickemOpen, scoringLayoutFor } from "@/lib/layout-state";
 import {
   resolveUploadPick,
   parseAssignedItemIds,
@@ -35,7 +35,10 @@ import {
   orderPicks,
   buildSteamStateMap,
   partitionBySteamState,
+  planStageWrites,
+  runWritePlan,
   playoffSectionIdsForEvent,
+  type SpareTeam,
   WriteShapeError,
   type LocalPick,
   type UploadPick,
@@ -59,6 +62,7 @@ export interface WriteResult {
   skipped?: WriteSkip; // graceful no-op; local picks kept
   degraded?: boolean; // attempted, documented failure → kept local (rule #7)
   escalate?: boolean; // unexpected failure → surface & block (rule #8)
+  conflict?: boolean; // a write would put a team Steam still holds in another slot (PHA-5647)
   status?: number; // Valve HTTP status when a call failed
   error?: string;
 }
@@ -88,13 +92,14 @@ async function loadWriteAuth(
 }
 
 /**
- * Attempt the upload for an already-resolved batch and reconcile the result
- * back into the Pick table. #853: Valve only accepts single-pick calls
- * (the indexed batch shape returns 400), so we issue N sequential uploads and
- * reconcile each pick independently. A partial failure (some 200, some 4xx)
- * keeps the successes synced and surfaces the first failure's status/body in
- * the WriteResult — picks that didn't 200 stay local for retry. Never throws
- * into the UI (rules #7/#8).
+ * Upload an already-resolved batch and reconcile the result back into the Pick
+ * table. #853: Valve only accepts single-pick calls, so we issue N sequential
+ * uploads and reconcile each pick independently. PHA-5647: the calls follow a
+ * swap-safe plan (write-core planStageWrites) — a swap or rotation inside a
+ * group parks one slot on a spare team first, because Valve 500s on a team
+ * that is still in another slot. Spare-team "park" writes are never recorded
+ * as picks. A step that would still collide is not sent and comes back as a
+ * swap conflict. Never throws into the UI (rules #7/#8).
  */
 async function uploadAndReconcile(
   playerId: string,
@@ -102,15 +107,19 @@ async function uploadAndReconcile(
   steamId: string,
   authCode: string,
   picks: UploadPick[],
+  steamState: Map<string, number>,
+  steamKnown: boolean,
+  sparesByGroup: Map<number, SpareTeam[]>,
 ): Promise<WriteResult> {
-  let results;
+  const steps = planStageWrites(picks, steamState, sparesByGroup);
+  const parks = steps.filter((s) => s.park).length;
+  if (parks > 0) console.info(`[write] swap/rotation detected — ${parks} spare-team park write(s) planned`);
+  let outcomes;
   try {
-    results = await uploadTournamentPredictions(eventId, steamId, authCode, picks);
+    outcomes = await runWritePlan(steps, steamState, pacedPickUploader(eventId, steamId, authCode), steamKnown);
   } catch (e) {
-    // The per-pick loop catches Valve HTTP failures; reaching here means
-    // something below the loop blew up (most likely network/fetch error before
-    // any request even left). Degrade and keep all picks local (rule #7 — §5
-    // "re-query later, don't assume failure").
+    // Something below the per-pick loop blew up (most likely a network/fetch
+    // error). Degrade and keep all picks local (rule #7 — §5 "re-query later").
     return {
       ok: false,
       synced: 0,
@@ -119,20 +128,29 @@ async function uploadAndReconcile(
     };
   }
 
-  // Reconcile each pick: 200s flip to isLocal:false (and adopt any reassigned
-  // itemid); non-200s stay local with the existing itemid.
+  // Reconcile each real pick: 200s flip to isLocal:false (and adopt any
+  // reassigned itemid); everything else stays local with the existing itemid.
   let synced = 0;
   let firstFailure: { status: number; error: string } | null = null;
+  let conflict: string | null = null;
   let shapeError: string | null = null;
 
-  for (const r of results) {
+  for (const o of outcomes) {
+    if (!o.sent) {
+      conflict ??= `team ${o.step.pick.pickId} is still in slot ${o.heldAt + 1} on Steam`;
+      continue;
+    }
+    const r = o.result;
+    if (o.step.park) {
+      if (!r.ok && firstFailure === null) firstFailure = { status: r.status, error: `HTTP ${r.status}` };
+      continue;
+    }
     if (r.ok && r.envelope) {
       let assigned: Map<string, string>;
       try {
         assigned = parseAssignedItemIds(r.envelope);
       } catch (e) {
-        // 200 with an unparseable body — log, mark shapeError, but don't yet
-        // claim this pick is synced. Will be returned as escalate below.
+        // 200 with an unparseable body — don't claim this pick is synced.
         shapeError = e instanceof WriteShapeError ? e.message : String(e);
         continue;
       }
@@ -155,7 +173,6 @@ async function uploadAndReconcile(
     } else if (!r.ok && firstFailure === null) {
       const raw = r.errorBody?.trim() ?? "";
       // Valve emits bare-shell bodies (e.g. "{\n\n}", "{}") on some 5xx responses.
-      // Suppress them so they don't surface as "({ })" in the status pill.
       const isEmptyShell = !raw || /^\{[\s]*\}$/.test(raw);
       firstFailure = {
         status: r.status,
@@ -165,13 +182,26 @@ async function uploadAndReconcile(
   }
 
   // All picks landed → flip the player.synced flag (rule #4 — gates the coin).
-  if (synced === picks.length && !firstFailure && !shapeError) {
+  if (synced === picks.length && !firstFailure && !shapeError && !conflict) {
     await prisma.player.update({ where: { id: playerId }, data: { synced: true } });
     return { ok: true, synced };
   }
 
   if (shapeError) {
     return { ok: false, synced, escalate: true, error: shapeError };
+  }
+
+  if (conflict) {
+    // Known collision: kept local, not retried. The cause is upstream (a failed
+    // park/move earlier in the plan, or no spare team), so report that status too.
+    return {
+      ok: false,
+      synced,
+      degraded: true,
+      conflict: true,
+      ...(firstFailure ? { status: firstFailure.status } : {}),
+      error: `swap conflict: ${conflict}${firstFailure ? ` (earlier write failed: ${firstFailure.error})` : ""}`,
+    };
   }
 
   if (firstFailure) {
@@ -286,9 +316,11 @@ async function resolveAndUpload(
   // old slot-only key collapsed all picks onto one entry and dropped the rest —
   // a favorite advancing QF→SF→GF would never reach Valve past the QF.
   let steamState: Map<string, number> = new Map();
+  let steamKnown = false;
   try {
     const pred = await fetchTournamentPredictions(eventId, steamId, authCode);
     steamState = buildSteamStateMap(pred?.result?.picks ?? []);
+    steamKnown = true;
     console.info(`[write] Steam picks read: ${steamState.size} (keyed group:slot)`);
   } catch (e) {
     console.warn("[write] could not read current Steam state, uploading all picks:", e instanceof Error ? e.message : String(e));
@@ -331,7 +363,27 @@ async function resolveAndUpload(
     return { ok: true, synced: skipped };
   }
 
-  const result = await uploadAndReconcile(playerId, eventId, steamId, authCode, toUpload);
+  // Spare teams for swap-safe ordering: each group's teams the player can lock.
+  const sparesByGroup = new Map<number, SpareTeam[]>();
+  try {
+    const layout = await scoringLayoutFor(eventId);
+    for (const section of layout.sections) {
+      for (const g of section.groups) {
+        sparesByGroup.set(
+          g.groupid,
+          g.teams
+            .filter((t) => t.pickid !== 0 && itemIdByTeam.has(t.pickid))
+            .map((t) => ({ pickId: t.pickid, itemId: itemIdByTeam.get(t.pickid)! })),
+        );
+      }
+    }
+  } catch (e) {
+    console.warn("[write] layout unavailable, no spare teams for swaps:", e instanceof Error ? e.message : String(e));
+  }
+
+  const result = await uploadAndReconcile(
+    playerId, eventId, steamId, authCode, toUpload, steamState, steamKnown, sparesByGroup,
+  );
   // Count skipped picks as already-synced in the reported total.
   return { ...result, synced: result.synced + skipped };
 }
