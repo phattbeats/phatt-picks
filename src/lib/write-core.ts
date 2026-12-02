@@ -277,3 +277,143 @@ const DEGRADABLE_STATUSES = new Set([403, 404, 410, 412, 429, 500, 502, 503, 504
 export function classifyWriteFailure(status: number): FailureDisposition {
   return DEGRADABLE_STATUSES.has(status) ? "degrade" : "escalate";
 }
+
+// ─── Swap-safe stage writes (PHA-5647) ──────────────────────────────────────
+//
+// Valve refuses to hold one team in two slots of the same group: writing team B
+// into slot 0 while Steam still has B in slot 3 answers a bare HTTP 500. Hotline
+// writes one slot per call, so a plain swap (0:A,3:B → 0:B,3:A) or a rotation
+// can never land in slot order — every write collides with the old placement.
+//
+// The planner orders a group's writes so each one is valid against the Steam
+// state at the moment it is sent: writes that collide with nothing go first;
+// each remaining cycle is broken by parking one of its slots on a spare team
+// (a team in the stage that is neither on Steam nor in the target), which frees
+// the team the next write needs. The executor re-checks every step against
+// the live simulated state, so a failure mid-plan never sends a write we know
+// will collide. A collision is reported as a swap conflict and never retried.
+
+/** One upload in a planned sequence. `park` = a temporary spare-team write. */
+export interface WriteStep {
+  pick: UploadPick;
+  park: boolean;
+}
+
+/** A team the planner may park a slot on: in the group, and lockable by the player. */
+export interface SpareTeam {
+  pickId: number;
+  itemId: string;
+}
+
+function groupState(steamState: Map<string, number>, groupId: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const prefix = `${groupId}:`;
+  for (const [k, team] of steamState) {
+    if (k.startsWith(prefix)) out.set(Number(k.slice(prefix.length)), team);
+  }
+  return out;
+}
+
+/** Slot in `state` (other than `slot`) that already holds `team`, or undefined. */
+function holderOf(state: Map<number, number>, team: number, slot: number): number | undefined {
+  for (const [s, t] of state) if (t === team && s !== slot) return s;
+  return undefined;
+}
+
+/**
+ * Order the writes for `toUpload` so none collides with a team Steam still holds
+ * in another slot of the same group. `steamState` is the live Steam map
+ * (buildSteamStateMap); `sparesByGroup` lists the parkable teams per group.
+ * Without a usable spare the stuck writes are emitted as-is — the executor will
+ * flag them as swap conflicts instead of sending them.
+ */
+export function planStageWrites(
+  toUpload: UploadPick[],
+  steamState: Map<string, number>,
+  sparesByGroup: Map<number, SpareTeam[]>,
+): WriteStep[] {
+  const steps: WriteStep[] = [];
+  const groups: number[] = [];
+  for (const p of orderPicks(toUpload)) if (!groups.includes(p.groupId)) groups.push(p.groupId);
+
+  for (const groupId of groups) {
+    const state = groupState(steamState, groupId);
+    let pending = orderPicks(toUpload.filter((p) => p.groupId === groupId));
+    const targetTeams = new Set(pending.map((p) => p.pickId));
+    for (const [slot, team] of state) {
+      if (!pending.some((p) => p.slotIndex === slot)) targetTeams.add(team);
+    }
+
+    while (pending.length > 0) {
+      const free = pending.find((p) => holderOf(state, p.pickId, p.slotIndex) === undefined);
+      if (free) {
+        steps.push({ pick: free, park: false });
+        state.set(free.slotIndex, free.pickId);
+        pending = pending.filter((p) => p !== free);
+        continue;
+      }
+      // Every pending write collides: they form one or more cycles. Park the
+      // slot holding the first pending pick's team — that slot is itself
+      // pending (its target differs), so it gets its real pick later.
+      const head = pending[0];
+      const blocker = holderOf(state, head.pickId, head.slotIndex)!;
+      const blockerPending = pending.some((p) => p.slotIndex === blocker);
+      const inUse = new Set([...state.values(), ...targetTeams]);
+      const spare = (sparesByGroup.get(groupId) ?? []).find((s) => !inUse.has(s.pickId));
+      if (!blockerPending || !spare) {
+        for (const p of pending) steps.push({ pick: p, park: false });
+        break;
+      }
+      steps.push({
+        pick: { ...head, slotIndex: blocker, pickId: spare.pickId, itemId: spare.itemId },
+        park: true,
+      });
+      state.set(blocker, spare.pickId);
+    }
+  }
+  return steps;
+}
+
+/** Minimal per-call outcome the executor needs from an upload. */
+export interface UploadOutcome {
+  ok: boolean;
+  status: number;
+}
+
+export type StepOutcome<R extends UploadOutcome> =
+  | { step: WriteStep; sent: true; result: R }
+  | { step: WriteStep; sent: false; conflict: true; heldAt: number };
+
+/**
+ * Send a planned sequence through `upload`, tracking what Steam holds after
+ * each call. A step whose team is still in another slot (because an earlier
+ * step failed, or no spare existed) is NOT sent: it comes back as a conflict.
+ * `steamKnown=false` (the Steam read failed) disables the pre-check — we can't
+ * predict collisions without the current state, so every step is sent.
+ */
+export async function runWritePlan<R extends UploadOutcome>(
+  steps: WriteStep[],
+  steamState: Map<string, number>,
+  upload: (pick: UploadPick) => Promise<R>,
+  steamKnown = true,
+): Promise<StepOutcome<R>[]> {
+  const states = new Map<number, Map<number, number>>();
+  const stateFor = (g: number) => {
+    let s = states.get(g);
+    if (!s) states.set(g, (s = groupState(steamState, g)));
+    return s;
+  };
+  const out: StepOutcome<R>[] = [];
+  for (const step of steps) {
+    const state = stateFor(step.pick.groupId);
+    const heldAt = steamKnown ? holderOf(state, step.pick.pickId, step.pick.slotIndex) : undefined;
+    if (heldAt !== undefined) {
+      out.push({ step, sent: false, conflict: true, heldAt });
+      continue;
+    }
+    const result = await upload(step.pick);
+    if (result.ok) state.set(step.pick.slotIndex, step.pick.pickId);
+    out.push({ step, sent: true, result });
+  }
+  return out;
+}

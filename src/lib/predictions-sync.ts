@@ -20,7 +20,7 @@ import { parsePredictions } from "@/lib/predictions";
 import { buildSectionByGroup } from "@/lib/layout";
 import { isEventFrozenById } from "@/lib/event-freeze";
 import { isPickemOpen, scoringLayoutFor } from "@/lib/layout-state";
-import { nextSteamState, partitionMirror, sealUnitFor, sectionsInUnit, slotKey } from "@/lib/pick-lock-core";
+import { holdBackUnsynced, nextSteamState, partitionMirror, sealUnitFor, sectionsInUnit, slotKey } from "@/lib/pick-lock-core";
 
 export type MirrorSkip = "no-steam-id" | "no-auth-code" | "event-archived" | "pickem-not-open";
 
@@ -28,6 +28,8 @@ export interface MirrorResult {
   ok: boolean;
   mirrored: number;
   skipped?: MirrorSkip;
+  /** Valve picks not applied because the slot holds a newer unsynced local pick (PHA-5647). */
+  keptLocal?: number;
   error?: string;
 }
 
@@ -59,6 +61,7 @@ export async function mirrorPlayerPredictions(
   if (!authCode) return { ok: false, mirrored: 0, skipped: "no-auth-code" };
 
   let mirrored;
+  let keptLocal = 0;
   try {
     const envelope = await fetchTournamentPredictions(eventId, player.steamId, authCode);
     // Build groupid→sectionid map so parsePredictions can infer sectionId
@@ -109,6 +112,21 @@ export async function mirrorPlayerPredictions(
       }
     }
 
+    // PHA-5647: never silently overwrite a local pick still waiting to sync
+    // (e.g. a swap whose upload failed). The local pick stays, still marked
+    // local, so the stage keeps showing "not yet on Steam" with its Lock In.
+    const unsyncedRows = await prisma.pick.findMany({
+      where: { playerId, eventId, isLocal: true, pickId: { not: 0 } },
+      select: { sectionId: true, groupId: true, slotIndex: true, pickId: true },
+    });
+    const held = holdBackUnsynced(
+      preds,
+      new Map(unsyncedRows.map((r) => [slotKey(r.sectionId, r.groupId, r.slotIndex), r.pickId] as const)),
+    );
+    preds = held.mirror;
+    keptLocal = held.heldBack.length;
+    if (keptLocal > 0) console.info(`[mirror] kept ${keptLocal} unsynced local pick(s) over Steam`);
+
     // Mirror as non-local rows; itemId string straight through (rule #2).
     await prisma.$transaction(
       preds.map((p) =>
@@ -151,7 +169,7 @@ export async function mirrorPlayerPredictions(
   // on Valve at read time; just be aware if write semantics ever diverge.
   await prisma.player.update({ where: { id: playerId }, data: { synced: true } });
 
-  return { ok: true, mirrored };
+  return { ok: true, mirrored, ...(keptLocal > 0 ? { keptLocal } : {}) };
 }
 
 // In-process throttle so a server-rendered screen can refresh live picks on load
