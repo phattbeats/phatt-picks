@@ -182,3 +182,28 @@ export function bucketShareFor(
   if (!team) return null;
   return { count: team.size, total: e.total.size };
 }
+
+/**
+ * Field share for a RESOLVED call (PHA-5642): of the distinct players who
+ * filled this slot's bucket, how many put `pickId` anywhere in it. Unlike
+ * bucketShareFor, a team nobody picked still returns `{ count: 0, total }` so
+ * the recap can say "0 of N"; null only when the bucket is untouched.
+ *
+ * The stage recaps ("The room saw it", "Almost nobody", Wrapped "best call")
+ * used per-slot consensus, so 100T landing in advancing slot 5 only counted
+ * players who ALSO used slot 5 — "1 of 40" when a dozen had them advancing.
+ */
+export function bucketCallShare(
+  consensus: ReadonlyMap<string, BucketConsensus>,
+  sectionId: number,
+  groupId: number,
+  slotIndex: number,
+  pickId: number,
+): BucketShare & { pct: number } | null {
+  if (pickId === 0) return null;
+  const e = consensus.get(bucketConsensusKey(sectionId, groupId, slotIndex));
+  if (!e || e.total.size === 0) return null;
+  const count = e.byTeam.get(pickId)?.size ?? 0;
+  const total = e.total.size;
+  return { count, total, pct: Math.round((count / total) * 100) };
+}

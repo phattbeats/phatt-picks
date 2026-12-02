@@ -32,7 +32,7 @@ import { bucketSwissSlots, isSwissSection, resolveBucketWinners } from "@/lib/sw
 import { rankMapForSection, snapshotSectionIds } from "@/lib/rank-snapshot";
 import { previousResolvedSection, rankDelta } from "@/lib/rank-snapshot-core";
 import { refreshOutcomesOnRead } from "@/lib/outcomes";
-import { buildConsensus, consensusKey, shareFor } from "@/lib/consensus-core";
+import { buildBucketConsensus, buildConsensus, bucketCallShare, consensusKey } from "@/lib/consensus-core";
 import { ConsensusBar } from "@/components/heat/ConsensusBar";
 import type { Section } from "@/lib/layout";
 import { currentEventId, getEventConfig } from "@/lib/events-core";
@@ -152,6 +152,11 @@ export default async function StageRevealPage({
   // renders picks for a RESOLVED section, so showing the split here is post-lock
   // by construction — no herd-following while picks are open.
   const slotConsensus = buildConsensus(allPicks);
+  // Recap shares (room calls, Wrapped best call) are judged at BUCKET grain over
+  // distinct players (PHA-5642): Swiss slots within 3:0 / advancing / 0:3 are
+  // interchangeable, so "who called 100T to advance" counts every advancing
+  // slot, not just the one slot index the outcome row happened to land in.
+  const bucketConsensus = buildBucketConsensus(allPicks);
 
   const outcomeMap: OutcomeMap = {};
   for (const o of outcomes) {
@@ -217,16 +222,15 @@ export default async function StageRevealPage({
       for (const slot of group.picks) {
         const winner = gOut[slot.index];
         if (winner === undefined) continue;
-        const field = allPicks.filter(
-          (p) => p.sectionId === sec.sectionid && p.groupId === group.groupid && p.slotIndex === slot.index && p.pickId !== 0,
-        );
-        const correctCount = field.filter((p) => p.pickId === winner).length;
+        if (winner === 0) continue;
+        const share = bucketCallShare(bucketConsensus, sec.sectionid, group.groupid, slot.index, winner);
+        if (!share) continue;
         slotStats.push({
           winnerPickId: winner,
           tag: bucketLabelFor(sec.sectionid, group, slot.index),
-          total: field.length,
-          correctCount,
-          total_field: field.length,
+          total: share.total,
+          correctCount: share.count,
+          total_field: share.total,
         });
       }
     }
@@ -360,10 +364,10 @@ export default async function StageRevealPage({
         if (!isCorrect) continue;
         const claimTag = bucketLabelFor(sec.sectionid, group, slot.index);
         if (claimTag) viewerClaims.add(`${pickId}:${claimTag}`);
-        const share = shareFor(slotConsensus, sec.sectionid, group.groupid, slot.index, pickId);
+        const share = bucketCallShare(bucketConsensus, sec.sectionid, group.groupid, slot.index, pickId);
         const pct = share?.pct ?? 0;
         const count = share?.count ?? 0;
-        const total = slotConsensus.get(consensusKey(sec.sectionid, group.groupid, slot.index))?.total ?? 0;
+        const total = share?.total ?? 0;
         if (bestCall === null || pct < bestCall.pct) {
           bestCall = {
             pickId,
