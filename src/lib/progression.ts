@@ -12,6 +12,7 @@
  */
 
 import { prisma } from "./db";
+import { byVisiblePlayer } from "./shadowban-core";
 import { getEffectiveLayout } from "./layout-state";
 import type { Layout } from "./layout";
 import { scorePlayer, type OutcomeMap, type PlayerPickMap } from "./scoring";
@@ -86,7 +87,8 @@ async function loadField(eventId: number): Promise<Field | null> {
   if (!layout) return null;
   const [picks, outcomes] = await Promise.all([
     prisma.pick.findMany({
-      where: { eventId },
+      // PHA-5779: field-relative achievements rank against the shared field only.
+      where: { eventId, ...byVisiblePlayer() },
       select: { playerId: true, sectionId: true, groupId: true, slotIndex: true, pickId: true },
     }),
     prisma.stageOutcome.findMany({

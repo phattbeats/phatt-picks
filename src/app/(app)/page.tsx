@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { isStagePickable, selectCurrentStageIndex, PICKEM_NOT_OPEN } from "@/lib/stage-gate-core";
 import { isPlayoffSection } from "@/lib/playoff-bracket-core";
 import { getSession } from "@/lib/session";
+import { byVisiblePlayer, visiblePlayers } from "@/lib/shadowban-core";
 import { scorePlayer, type PlayerPickMap, type OutcomeMap } from "@/lib/scoring";
 import { lockTimeForSection, isLockTimePassed } from "@/lib/lock-schedule-core";
 import { getWireItems } from "@/lib/news";
@@ -105,11 +106,13 @@ export default async function DashboardPage() {
       select: { sectionId: true, groupId: true, slotIndex: true },
     }),
     prisma.stageOutcome.findMany({ where: { eventId: EVENT_ID } }),
+    // PHA-5779: shadowbanned players are on their own dashboard only.
     prisma.pick.findMany({
-      where: { eventId: EVENT_ID },
+      where: { eventId: EVENT_ID, ...byVisiblePlayer(session?.playerId) },
       select: { playerId: true, sectionId: true, groupId: true, slotIndex: true, pickId: true },
     }),
     prisma.player.findMany({
+      where: visiblePlayers(session?.playerId),
       select: { id: true, displayName: true, avatarUrl: true },
     }),
     getWireItems(3),

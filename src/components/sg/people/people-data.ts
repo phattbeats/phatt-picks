@@ -7,6 +7,7 @@
  */
 
 import { prisma } from "@/lib/db";
+import { byVisiblePlayer } from "@/lib/shadowban-core";
 import { committedLayoutFor, type Layout } from "@/lib/layout";
 import { scorePlayer, type OutcomeMap, type PlayerPickMap } from "@/lib/scoring";
 import { getEventBySlug, getEventConfig, type EventConfig } from "@/lib/events-core";
@@ -88,11 +89,12 @@ export interface MajorField {
   pickCountById: Record<string, number>;
 }
 
-export async function scoreMajorField(eventId: number): Promise<MajorField> {
+/** PHA-5779: the shared (non-shadowbanned) field, plus `viewerId` if given. */
+export async function scoreMajorField(eventId: number, viewerId?: string | null): Promise<MajorField> {
   const layout = layoutFor(eventId);
   const [allPicks, outcomes] = await Promise.all([
     prisma.pick.findMany({
-      where: { eventId },
+      where: { eventId, ...byVisiblePlayer(viewerId) },
       include: { player: { select: { displayName: true } } },
     }),
     prisma.stageOutcome.findMany({ where: { eventId } }),
@@ -144,7 +146,7 @@ export async function playerMajorsHistory(playerId: string, nowMs: number): Prom
   for (const { eventId } of playedRows) {
     const cfg = getEventConfig(eventId);
     if (!cfg) continue;
-    const field = await scoreMajorField(eventId);
+    const field = await scoreMajorField(eventId, playerId);
     rows.push({
       eventId,
       slug: cfg.slug,
@@ -169,10 +171,11 @@ export async function playerMajorsHistory(playerId: string, nowMs: number): Prom
 export async function majorFinishesAndCoins(
   cfg: EventConfig,
   nowMs: number,
+  viewerId?: string | null,
 ): Promise<{ fieldSize: number; finishById: Map<string, number>; coinById: Map<string, ChallengeCoin> } | null> {
   const mintedAt = await coinMintAtMs(cfg.eventId, nowMs);
   if (mintedAt === null) return null;
-  const field = await scoreMajorField(cfg.eventId);
+  const field = await scoreMajorField(cfg.eventId, viewerId);
   const finishById = new Map<string, number>();
   const coinById = new Map<string, ChallengeCoin>();
   field.ranked.forEach((pid, i) => {

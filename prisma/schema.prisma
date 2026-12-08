@@ -28,6 +28,7 @@ model Player {
   loadout       String?           // PHA-4477: JSON Loadout — cosmetic choices (case felt, banner); unlocks are derived
   invitedById   String?           // referral attribution: the player whose invite link onboarded this one
   createdFromIp String?           // captured at local-account creation for IP rate-limit enforcement
+  shadowbannedAt DateTime?        // PHA-5779: set = shadowbanned (null = normal): visible only to themselves; out of every shared board, stat, coin and push. See src/lib/shadowban-core.ts
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

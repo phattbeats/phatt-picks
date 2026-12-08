@@ -5,6 +5,8 @@ import { InviteLink } from "@/components/InviteLink";
 import { AvatarUpload } from "@/components/AvatarUpload";
 import { ClubhouseAvatarPicker } from "@/components/ClubhouseAvatarPicker";
 import { AdminLocalPlayers } from "@/components/AdminLocalPlayers";
+import { AdminShadowban } from "@/components/AdminShadowban";
+import { SHADOWBAN_NOTICE } from "@/lib/shadowban-core";
 import { LoginTokenPanel } from "@/components/LoginTokenPanel";
 import { ClaimLocalPicksPanel } from "@/components/ClaimLocalPicksPanel";
 import { TipsSettingRow } from "@/components/coach/TipsSettingRow";
@@ -38,7 +40,7 @@ export default async function SettingsPage() {
   // Local players can set a photo; Steam players show their Steam avatar.
   const playerRow = await prisma.player.findUnique({
     where: { id: session.playerId },
-    select: { avatarUrl: true, loginToken: true, notifPrefs: true, loadout: true },
+    select: { avatarUrl: true, loginToken: true, notifPrefs: true, loadout: true, shadowbannedAt: true },
   });
   const progression = await getPlayerProgression(session.playerId, undefined, playerRow?.loadout ?? null);
   const hasPushSubscription = (await prisma.pushSubscription.count({
@@ -56,6 +58,16 @@ export default async function SettingsPage() {
         </span>
         <h1 className="nf-title">Settings</h1>
       </div>
+
+      {/* PHA-5779: only a shadowbanned player ever sees this. */}
+      {playerRow?.shadowbannedAt && (
+        <section className="sec rise d1" id="scores-not-counting" role="note">
+          <div className="chap-h">
+            <h2>{SHADOWBAN_NOTICE.title}</h2>
+            <p>{SHADOWBAN_NOTICE.body}</p>
+          </div>
+        </section>
+      )}
 
       {/* Identity */}
       <section className="who rise d1">
@@ -263,6 +275,7 @@ export default async function SettingsPage() {
             </div>
           </section>
 
+          {owner && <AdminShadowban />}
           {owner && <AdminLocalPlayers />}
         </div>
       </div>

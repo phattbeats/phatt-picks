@@ -20,6 +20,7 @@
  */
 
 import { prisma } from "./db";
+import { visiblePlayers } from "./shadowban-core";
 import { claimRefreshSlot, runDeferred } from "./source-refresh";
 import { getEffectiveLayout } from "./layout-state";
 import { currentEventId, getEventConfig, sectionsInPlayOrder, type EventConfig } from "./events-core";
@@ -600,7 +601,8 @@ export async function buildFantasyBoard(eventId: number, selfId: string | null, 
   const managerIds = [...new Set(lineups.map((l) => l.managerId))];
   const people = managerIds.length
     ? await prisma.player.findMany({
-        where: { id: { in: managerIds } },
+        // PHA-5779: a shadowbanned manager's lineups only score on their own board.
+        where: { id: { in: managerIds }, ...visiblePlayers(selfId) },
         select: { id: true, displayName: true, avatarUrl: true },
       })
     : [];

@@ -32,6 +32,8 @@ import { getEffectiveLayout } from "@/lib/layout-state";
 import { scorePlayer, type PlayerPickMap, type OutcomeMap } from "@/lib/scoring";
 import { arePicksRevealed, groupOutcomeKey } from "@/lib/reveal-core";
 import { getSession } from "@/lib/session";
+import { shadowbannedIds } from "@/lib/shadowban";
+import { byVisiblePlayer, visiblePlayers, visibleSenders } from "@/lib/shadowban-core";
 import { refreshOutcomesOnRead } from "@/lib/outcomes";
 import { isLockTimePassed } from "@/lib/lock-schedule-core";
 import { resolveLogoTiers } from "@/lib/logos";
@@ -213,7 +215,8 @@ export default async function ComparePage({
   const eventArchived = await isRevealForcedById(EVENT_ID, nowMs);
 
   // Load every pick + outcome for the event once.
-  const allPicks = await prisma.pick.findMany({ where: { eventId: EVENT_ID } });
+  // PHA-5779: shadowbanned players are only in their own comparisons.
+  const allPicks = await prisma.pick.findMany({ where: { eventId: EVENT_ID, ...byVisiblePlayer(session?.playerId) } });
   const outcomes = await prisma.stageOutcome.findMany({ where: { eventId: EVENT_ID } });
 
   const picksByPlayer = new Map<string, typeof allPicks>();
@@ -224,6 +227,7 @@ export default async function ComparePage({
   }
 
   const allPlayers: PlayerLite[] = await prisma.player.findMany({
+    where: visiblePlayers(session?.playerId),
     orderBy: { displayName: "asc" },
     select: { id: true, displayName: true, avatarUrl: true, isLocal: true, synced: true },
   });
@@ -285,7 +289,7 @@ export default async function ComparePage({
   const canReactB = !archive && !!session && session.playerId !== bId;
 
   const reactionRows = await prisma.reaction.findMany({
-    where: { eventId: EVENT_ID, targetPlayerId: { in: [aId, bId] } },
+    where: { eventId: EVENT_ID, targetPlayerId: { in: [aId, bId] }, ...visibleSenders(await shadowbannedIds(), viewerId) },
     select: { stampId: true, senderId: true, sectionId: true, groupId: true, slotIndex: true, targetPlayerId: true },
   });
   const reactionsByPlayerPick = new Map<string, ReactionLike[]>();

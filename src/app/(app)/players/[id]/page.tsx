@@ -25,6 +25,8 @@ import { arePicksRevealed, groupOutcomeKey } from "@/lib/reveal-core";
 import { isLockTimePassed, lockTimeForSection } from "@/lib/lock-schedule-core";
 import { visibleCoinTier } from "@/lib/coin-core";
 import { getSession } from "@/lib/session";
+import { shadowbannedIds } from "@/lib/shadowban";
+import { byVisiblePlayer, canSee, visiblePlayers, visibleSenders } from "@/lib/shadowban-core";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { resolveLogoTiers } from "@/lib/logos";
 import { bucketSwissSlots, isSwissSection, resolveBucketWinners } from "@/lib/swiss-bucket-core";
@@ -105,7 +107,8 @@ export default async function PlayerProfilePage({
   await refreshOutcomesOnRead(EVENT_ID); // live driver (#866) — shared 30s claim; no-op once frozen
 
   const player = await prisma.player.findUnique({ where: { id } });
-  if (!player) notFound();
+  // PHA-5779: a shadowbanned player's profile exists only for themselves.
+  if (!player || !canSee(player, session?.playerId)) notFound();
 
   const isSelf = session?.playerId === player.id;
   const profileHref = `/players/${encodeURIComponent(player.id)}`;
@@ -146,7 +149,7 @@ export default async function PlayerProfilePage({
   const viewerId = session?.playerId ?? null;
   const canReact = !!session && !isSelf && isLiveView;
   const reactionRows = await prisma.reaction.findMany({
-    where: { eventId: EVENT_ID, targetPlayerId: player.id },
+    where: { eventId: EVENT_ID, targetPlayerId: player.id, ...visibleSenders(await shadowbannedIds(), viewerId) },
     select: { stampId: true, senderId: true, sectionId: true, groupId: true, slotIndex: true },
   });
   const reactionsByPick = new Map<string, ReactionLike[]>();
@@ -210,9 +213,10 @@ export default async function PlayerProfilePage({
   const coinByEvent = new Map(challengeCoins.map((c) => [c.eventId, c] as const));
 
   // Rank — score this player against the whole field (mockup-06 stat hero).
-  const allPlayers = await prisma.player.findMany({ select: { id: true, displayName: true } });
+  // PHA-5779: rank + consensus over the viewer's population (shadowbanned players only count for themselves).
+  const allPlayers = await prisma.player.findMany({ where: visiblePlayers(session?.playerId), select: { id: true, displayName: true } });
   const allPicks = await prisma.pick.findMany({
-    where: { eventId: EVENT_ID },
+    where: { eventId: EVENT_ID, ...byVisiblePlayer(session?.playerId) },
     select: { playerId: true, sectionId: true, groupId: true, slotIndex: true, pickId: true },
   });
   // Field-wide pick distribution (#889), measured per Swiss bucket so all
