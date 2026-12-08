@@ -26,6 +26,7 @@ import { buildTeamMap, type TeamDef } from "@/lib/layout";
 import { scoringLayoutFor } from "@/lib/layout-state";
 import { scorePlayer, type PlayerPickMap, type OutcomeMap } from "@/lib/scoring";
 import { getSession } from "@/lib/session";
+import { byVisiblePlayer } from "@/lib/shadowban-core";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { resolveLogoTiers } from "@/lib/logos";
 import { bucketSwissSlots, isSwissSection, resolveBucketWinners } from "@/lib/swiss-bucket-core";
@@ -143,7 +144,8 @@ export default async function StageRevealPage({
   const [outcomes, allPicks] = await Promise.all([
     prisma.stageOutcome.findMany({ where: { eventId: EVENT_ID } }),
     prisma.pick.findMany({
-      where: { eventId: EVENT_ID, sectionId: { in: groupSectionIds } },
+      // PHA-5779: field stats / recap over the viewer's population only.
+      where: { eventId: EVENT_ID, sectionId: { in: groupSectionIds }, ...byVisiblePlayer(session?.playerId) },
       select: { playerId: true, sectionId: true, groupId: true, slotIndex: true, pickId: true },
     }),
   ]);

@@ -4,6 +4,7 @@ import { scoringLayoutFor } from "@/lib/layout-state";
 import { scorePlayer, type PlayerPickMap, type OutcomeMap } from "@/lib/scoring";
 import { visibleCoinTier } from "@/lib/coin-core";
 import { getSession } from "@/lib/session";
+import { byVisiblePlayer, visiblePlayers } from "@/lib/shadowban-core";
 import { refreshOutcomesOnRead } from "@/lib/outcomes";
 import { UserDirectory, type DirRow } from "@/components/heat/UserDirectory";
 import { currentEvent, previousMajor } from "@/lib/events-core";
@@ -23,9 +24,10 @@ export default async function DirectoryPage() {
   await refreshOutcomesOnRead(EVENT_ID); // live driver (#866) — shared 30s claim
 
   const [players, allPicks, outcomes] = await Promise.all([
-    prisma.player.findMany(),
+    // PHA-5779: shadowbanned players are listed only for themselves.
+    prisma.player.findMany({ where: visiblePlayers(session?.playerId) }),
     prisma.pick.findMany({
-      where: { eventId: EVENT_ID },
+      where: { eventId: EVENT_ID, ...byVisiblePlayer(session?.playerId) },
       select: { playerId: true, sectionId: true, groupId: true, slotIndex: true, pickId: true },
     }),
     prisma.stageOutcome.findMany({ where: { eventId: EVENT_ID } }),
@@ -34,7 +36,7 @@ export default async function DirectoryPage() {
   // The last concluded Major (Cologne): each player's finish there and the
   // challenge coin it minted — read-only, same maths as the profile shelf.
   const prev = previousMajor(nowMs);
-  const prevField = prev ? await majorFinishesAndCoins(prev, nowMs) : null;
+  const prevField = prev ? await majorFinishesAndCoins(prev, nowMs, session?.playerId) : null;
   const prevName = prev ? majorShortName(prev).replace(/^IEM\s+/, "").replace(/\s+\d{4}$/, "") : "";
 
   const outcomeMap: OutcomeMap = {};

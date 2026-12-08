@@ -15,6 +15,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
+import { shadowbannedIds } from "@/lib/shadowban";
+import { visibleSenders } from "@/lib/shadowban-core";
 import { prisma } from "@/lib/db";
 import { isSameOrigin } from "@/lib/csrf";
 import { createCooldownStore, checkCooldown } from "@/lib/security-core";
@@ -151,8 +153,10 @@ export async function POST(req: NextRequest) {
   });
 
   // Re-read the pick's rows for the fresh public tally (masked — no senderId out).
+  // PHA-5779: a shadowbanned sender's stamps are theirs alone — never in anyone else's tally.
+  const banned = await shadowbannedIds();
   const rows = await prisma.reaction.findMany({
-    where: { eventId, sectionId: sId, groupId: gId, slotIndex: slot, targetPlayerId },
+    where: { eventId, sectionId: sId, groupId: gId, slotIndex: slot, targetPlayerId, ...visibleSenders(banned, session.playerId) },
     select: { stampId: true, senderId: true },
   });
   const tally = tallyReactions(rows, session.playerId).map((t) => ({
@@ -166,7 +170,8 @@ export async function POST(req: NextRequest) {
 
   // Ping the target — only when push is configured AND the target has opted in.
   // Anonymous by design ("someone"), the name lands at resolve.
-  if (isPushConfigured()) {
+  // PHA-5779: a shadowbanned sender pings nobody.
+  if (isPushConfigured() && !banned.includes(session.playerId)) {
     const targetPlayer = await prisma.player.findUnique({
       where: { id: targetPlayerId },
       select: { notifPrefs: true },

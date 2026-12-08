@@ -10,6 +10,7 @@
  */
 
 import { prisma } from "@/lib/db";
+import { byVisiblePlayer, visiblePlayers } from "@/lib/shadowban-core";
 import { committedLayoutFor, type Layout } from "@/lib/layout";
 import { scorePlayer, type PlayerPickMap, type OutcomeMap, type ScoreBreakdown } from "@/lib/scoring";
 import { visibleCoinTier } from "@/lib/coin-core";
@@ -78,7 +79,8 @@ export async function buildLeaderboard({
   entrantsOnly?: boolean;
 }): Promise<Leaderboard> {
   const [allPicks, outcomes] = await Promise.all([
-    prisma.pick.findMany({ where: { eventId }, include: { player: true } }),
+    // PHA-5779: shadowbanned players exist only on their own board.
+    prisma.pick.findMany({ where: { eventId, ...byVisiblePlayer(sessionPlayerId) }, include: { player: true } }),
     prisma.stageOutcome.findMany({ where: { eventId } }),
   ]);
 
@@ -128,7 +130,7 @@ export async function buildLeaderboard({
 
   if (!entrantsOnly) {
     // Live board: also list players with no picks yet.
-    const allPlayers = await prisma.player.findMany();
+    const allPlayers = await prisma.player.findMany({ where: visiblePlayers(sessionPlayerId) });
     for (const p of allPlayers) playerMeta[p.id] ??= toMeta(p);
   }
 

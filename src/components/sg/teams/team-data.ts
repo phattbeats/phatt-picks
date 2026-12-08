@@ -12,6 +12,7 @@
  */
 
 import { prisma } from "@/lib/db";
+import { byVisiblePlayer } from "@/lib/shadowban-core";
 import { getCommittedLayout, committedLayoutFor, type Layout, type Section, type TeamDef } from "@/lib/layout";
 import { currentEventId, getEventConfig } from "@/lib/events-core";
 import { getEffectiveLayout } from "@/lib/layout-state";
@@ -191,7 +192,8 @@ export async function loadTeamPage(slug: string, nowMs: number): Promise<TeamPag
     shareIds.length > 0
       ? await prisma.pick
           .findMany({
-            where: { eventId, sectionId: { in: shareIds }, pickId: { not: 0 } },
+            // PHA-5779: community share = the shared (non-shadowbanned) field.
+            where: { eventId, sectionId: { in: shareIds }, pickId: { not: 0 }, ...byVisiblePlayer() },
             select: { playerId: true, sectionId: true, groupId: true, slotIndex: true, pickId: true },
           })
           .catch(() => [])

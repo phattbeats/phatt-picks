@@ -15,6 +15,8 @@
  */
 
 import { prisma } from "@/lib/db";
+import { shadowbannedIds } from "@/lib/shadowban";
+import { visibleSenders, SHADOWBAN_NOTICE } from "@/lib/shadowban-core";
 import { currentEventId, currentEvent } from "@/lib/events-core";
 import { buildTeamMap } from "@/lib/layout";
 import { scoringLayoutFor } from "@/lib/layout-state";
@@ -53,14 +55,16 @@ export async function buildPlayerFeed(
 ): Promise<FeedView> {
   const eventId = currentEventId();
   const nowMs = Date.now();
+  const banned = await shadowbannedIds();
   const [reactions, player, myPicks, outcomes, reads] = await Promise.all([
     prisma.reaction.findMany({
-      where: { eventId, targetPlayerId: playerId },
+      // PHA-5779: stamps from a shadowbanned sender never reach anyone's inbox.
+      where: { eventId, targetPlayerId: playerId, ...visibleSenders(banned, playerId) },
       select: { stampId: true, sectionId: true, groupId: true, slotIndex: true, createdAt: true },
     }),
     prisma.player.findUnique({
       where: { id: playerId },
-      select: { notificationsSeenAt: true, notifPrefs: true },
+      select: { notificationsSeenAt: true, notifPrefs: true, shadowbannedAt: true },
     }),
     prisma.pick.findMany({
       where: { eventId, playerId },
@@ -224,5 +228,19 @@ export async function buildPlayerFeed(
     ),
   );
 
-  return assembleFeed(filterEntriesByPrefs(rawEntries, prefs), rc, limit, nowMs);
+  const entries = filterEntriesByPrefs(rawEntries, prefs);
+  // PHA-5779: a shadowbanned player always gets the "your scores don't count —
+  // reach @phaTT" notice, regardless of notification prefs.
+  if (player?.shadowbannedAt) {
+    entries.push({
+      id: "shadowban:notice",
+      kind: "announcement",
+      icon: "📞",
+      title: SHADOWBAN_NOTICE.title,
+      body: SHADOWBAN_NOTICE.body,
+      href: "/settings",
+      atMs: player.shadowbannedAt.getTime(),
+    });
+  }
+  return assembleFeed(entries, rc, limit, nowMs);
 }

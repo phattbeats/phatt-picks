@@ -115,6 +115,29 @@ missing.
 | `POST` | `/api/stats/collect` | open (same-origin, DNT-aware) | Anonymous analytics beacon (#1277). Writes one `PageView` row; honors Do-Not-Track; per-IP rate-limited; **no PII** (country from `CF-IPCountry`, `visitor` = daily-rotating salted IP+UA hash). Same-origin guarded. |
 | `GET` | `/api/players/local` | session + owner | Owner-only list of local-only Players (`isLocal && steamId IS NULL`) with `pickCount` and `lastActivity`. 403 for any other session. |
 | `DELETE` | `/api/players/local/:id` | session + owner | Owner-only hard delete of one local Player; Prisma cascade wipes their `Pick` + `PushSubscription` rows. Refuses Steam-linked players (400 `not_local`) and self-delete (400 `self_delete`). |
+| `GET` / `POST` | `/api/admin/shadowban` | session + owner | PHA-5779. GET lists every player with how they joined (steam / phatt-id / local, invited-by) and `shadowbannedAt`. POST `{ playerId, on }` hides (shadowbans) or reinstates a player. Also on /settings as **Who counts**. |
+
+## Shadowban (PHA-5779)
+
+Hotline sign-up is open: anyone who reaches `hotline.phatt.vip` can sign in with Steam,
+PHATT ID or a local name, no invite needed. A stranger is handled with a shadowban, not a delete:
+
+- **The rule** (`src/lib/shadowban-core.ts`): *the population is everyone not shadowbanned,
+  plus the viewer.* A hidden player sees themselves on every board, their picks, reveal and
+  coins as normal. Nobody else sees them anywhere (their profile 404s), and their picks
+  never feed anything shared: leaderboard placement, rank snapshots, consensus / field stats,
+  challenge-coin finishes and tiers, recaps, fantasy tables, team-page community share.
+  Their reactions are visible only to them and push nobody.
+- **The notice**: a hidden player gets a permanent "Your scores aren't counting yet. Get in
+  touch with @phaTT" entry in the bell and a banner on /settings.
+- **Toggle it** from /settings → *Who counts* (owner only), or `POST /api/admin/shadowban`.
+  Reinstating is lossless: picks were never touched, so they rejoin every board on the next
+  read. Hiding also drops the player's frozen `RankSnapshot` rows (derived data).
+- **New code that reads more than one player must apply the rule**: `byVisiblePlayer(viewerId)`
+  on Pick / RankSnapshot queries, `visiblePlayers(viewerId)` on Player queries,
+  `visibleSenders(await shadowbannedIds(), viewerId)` on Reaction queries. Background jobs
+  pass no viewer. The owner analytics page deliberately sees everyone.
+
 
 ## One-time setup
 

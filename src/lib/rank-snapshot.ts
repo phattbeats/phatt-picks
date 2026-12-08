@@ -14,6 +14,7 @@ import { prisma } from "./db";
 import { scoringLayoutFor } from "./layout-state";
 import { type PlayerPickMap, type OutcomeMap } from "./scoring";
 import { buildSnapshotRows } from "./rank-snapshot-core";
+import { byVisiblePlayer, visiblePlayers } from "./shadowban-core";
 
 /** Build the standard (PlayerPickMap, OutcomeMap) inputs for an event. */
 async function loadScoringInputs(eventId: number): Promise<{
@@ -23,9 +24,10 @@ async function loadScoringInputs(eventId: number): Promise<{
   resolvedSectionIds: number[];
 }> {
   const [players, picks, outcomes] = await Promise.all([
-    prisma.player.findMany({ select: { id: true, displayName: true } }),
+    // PHA-5779: ranks are frozen over the shared field — shadowbanned players never count.
+    prisma.player.findMany({ where: visiblePlayers(), select: { id: true, displayName: true } }),
     prisma.pick.findMany({
-      where: { eventId },
+      where: { eventId, ...byVisiblePlayer() },
       select: { playerId: true, sectionId: true, groupId: true, slotIndex: true, pickId: true },
     }),
     prisma.stageOutcome.findMany({ where: { eventId } }),
@@ -64,6 +66,8 @@ export async function writeRankSnapshots(
   if (resolvedSectionIds.length === 0) return { written: 0 };
 
   const rows = buildSnapshotRows(layout, resolvedSectionIds, players, pickMap, outcomeMap);
+  // PHA-5779: drop any snapshot frozen for a since-shadowbanned player (derived data).
+  await prisma.rankSnapshot.deleteMany({ where: { eventId, player: { shadowbannedAt: { not: null } } } });
   if (rows.length === 0) return { written: 0 };
 
   await prisma.$transaction(
@@ -104,7 +108,7 @@ export async function rankMapForSection(
   if (sectionId == null) return new Map();
   try {
     const rows = await prisma.rankSnapshot.findMany({
-      where: { eventId, sectionId },
+      where: { eventId, sectionId, ...byVisiblePlayer() },
       select: { playerId: true, rank: true },
     });
     return new Map(rows.map((r) => [r.playerId, r.rank]));

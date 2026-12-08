@@ -15,6 +15,7 @@
  */
 
 import { prisma } from "./db";
+import { byVisiblePlayer } from "./shadowban-core";
 import { committedLayoutFor, type Layout } from "./layout";
 import { scorePlayer, type OutcomeMap, type PlayerPickMap } from "./scoring";
 import { EVENTS, getEventConfig, type EventConfig } from "./events-core";
@@ -42,12 +43,17 @@ function layoutFor(eventId: number): Layout | null {
   return committedLayoutFor(eventId);
 }
 
-/** Score + rank one Major's whole field — two queries, no per-player reads. */
-async function scoreField(eventId: number): Promise<ScoredField> {
+/**
+ * Score + rank one Major's whole field — two queries, no per-player reads.
+ * PHA-5779: the field is the shared (non-shadowbanned) population plus
+ * `viewerId`, so a shadowbanned player still sees their own coin but never
+ * moves anyone else's finish or tier.
+ */
+async function scoreField(eventId: number, viewerId?: string | null): Promise<ScoredField> {
   const layout = layoutFor(eventId);
   const [allPicks, outcomes] = await Promise.all([
     prisma.pick.findMany({
-      where: { eventId },
+      where: { eventId, ...byVisiblePlayer(viewerId) },
       include: { player: { select: { displayName: true } } },
     }),
     prisma.stageOutcome.findMany({ where: { eventId } }),
@@ -142,7 +148,7 @@ export async function getPlayerChallengeCoins(
     // (earnedAtMs); no 48h archive-grace wait (#1274).
     const mintedAtMs = await coinMintAtMs(cfg.eventId, nowMs);
     if (mintedAtMs === null) continue;
-    const field = await scoreField(cfg.eventId);
+    const field = await scoreField(cfg.eventId, playerId); // their own coin, ranked against the shared field
     inputs.push(coinInputAt(cfg, field, playerId, mintedAtMs));
   }
 
