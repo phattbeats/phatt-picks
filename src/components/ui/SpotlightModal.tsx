@@ -129,7 +129,7 @@ export function SpotlightModal({ eventId, team, onClose, liveStats, liveAsOf, ma
       className="tsd-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={`${team.name} spotlight`}
+      aria-label={`${team.name} storyline`}
       onClick={onClose}
     >
       <div
@@ -169,14 +169,37 @@ export function SpotlightModal({ eventId, team, onClose, liveStats, liveAsOf, ma
         {spot && (
           <section className="spot-sec">
             <div className="spot-story">
-              <div className="spot-beat">
-                <span className="spot-beat-tag">BEFORE</span>
-                <p>{spot.narrative.before}</p>
-              </div>
-              <div className="spot-beat">
-                <span className="spot-beat-tag now">NOW</span>
-                <p>{spot.narrative.during}</p>
-              </div>
+              {spot.narrative.beats ? (
+                <>
+                  <div className="spot-beat">
+                    <span className="spot-beat-tag">THE SEASON</span>
+                    <p>{spot.narrative.beats.season}</p>
+                  </div>
+                  <div className="spot-beat">
+                    <span className="spot-beat-tag now">THIS MAJOR</span>
+                    <p>{spot.narrative.beats.major}</p>
+                  </div>
+                  <div className="spot-beat">
+                    <span className="spot-beat-tag">THE WIRE</span>
+                    <p>{spot.narrative.beats.wire}</p>
+                  </div>
+                  <div className="spot-beat">
+                    <span className="spot-beat-tag">THE CROWD</span>
+                    <p>{spot.narrative.beats.crowd}</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="spot-beat">
+                    <span className="spot-beat-tag">BEFORE</span>
+                    <p>{spot.narrative.before}</p>
+                  </div>
+                  <div className="spot-beat">
+                    <span className="spot-beat-tag now">NOW</span>
+                    <p>{spot.narrative.during}</p>
+                  </div>
+                </>
+              )}
             </div>
           </section>
         )}
