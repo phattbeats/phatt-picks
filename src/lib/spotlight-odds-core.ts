@@ -91,8 +91,22 @@ export const PLAYOFF_MARKET_SLUGS_BY_EVENT: Readonly<Record<number, Readonly<Rec
     89: { slug: "cs2-vit-fal2-2026-06-19", teamName: "Vitality" },
     139: { slug: "cs2-vit-fal2-2026-06-19", teamName: "Team Falcons" },
   },
-  // PGL Singapore 2026 (event 27) — gated until Valve seeds the bracket.
-  27: {},
+  // PGL Singapore 2026 (event 27) — filled at seeding (PHA-5782, 2026-12-08;
+  // slugs + outcome names verified live against gamma-api that day).
+  27: {
+    // QF — G2 vs NiP (2026-12-10)
+    59: { slug: "cs2-g2-nip-2026-12-10", teamName: "G2" },
+    1: { slug: "cs2-g2-nip-2026-12-10", teamName: "NIP" },
+    // QF — FUT vs NAVI (2026-12-10)
+    145: { slug: "cs2-fut-navi-2026-12-10", teamName: "FUT Esports" },
+    12: { slug: "cs2-fut-navi-2026-12-10", teamName: "Natus Vincere" },
+    // QF — The One vs Vitality (2026-12-11)
+    149: { slug: "cs2-one6-vit-2026-12-11", teamName: "THE ONE" },
+    89: { slug: "cs2-one6-vit-2026-12-11", teamName: "Vitality" },
+    // QF — FURIA vs Spirit (2026-12-11)
+    85: { slug: "cs2-furia-ts7-2026-12-11", teamName: "FURIA" },
+    81: { slug: "cs2-furia-ts7-2026-12-11", teamName: "Spirit" },
+  },
 };
 
 /** The authored matchup targets for one event; {} (gated) when none. */

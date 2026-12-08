@@ -207,8 +207,8 @@ export function PlayoffBracketPicker({
           setReelTeam(null);
           setStrikeTeam(team);
         } else {
-          const hl = spotlightForPickid(eventId, teamId)?.highlight;
-          if (hl && claimFirstHype(eventId, teamId)) setReelTeam(team);
+          const reel = spotlightForPickid(eventId, teamId)?.reel;
+          if (reel && claimFirstHype(eventId, teamId)) setReelTeam(team);
         }
       }
       setSlots((prevSlots) => {
@@ -340,11 +340,11 @@ export function PlayoffBracketPicker({
 
       {reelTeam && (() => {
         const spot = spotlightForPickid(eventId, reelTeam.pickid);
-        return spot?.highlight ? (
+        return spot?.reel ? (
           <HypeReel
             team={reelTeam}
             tag={spot.narrative.tag}
-            highlight={spot.highlight}
+            reel={spot.reel}
             accent={teamAccent(reelTeam)}
             onDone={closeReel}
           />

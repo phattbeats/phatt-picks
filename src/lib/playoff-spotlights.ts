@@ -65,9 +65,10 @@ export interface SpotlightNarrative {
   /** What this event has made them. 1-2 sentences. */
   during: string;
   /**
-   * PHA-5782 storyline beats (Singapore on). When present the modal shows
-   * these four instead of BEFORE / NOW: the whole season, this Major, the news
-   * and rumors around the squad, and what the community is saying. Pregame-show
+   * PHA-5782 storyline (Singapore on). When present the modal shows these four
+   * as one continuous storyline instead of BEFORE / NOW: the whole season, this
+   * Major, the news and rumors around the squad, and what the community is
+   * saying, in that order, with no section labels (Brandon: one section). Pregame-show
    * voice, every claim sourced; rumors labelled as rumors.
    */
   beats?: {
@@ -82,6 +83,12 @@ export interface TeamSpotlight {
   pickid: number;
   narrative: SpotlightNarrative;
   highlight?: SpotlightHighlight;
+  /**
+   * PHA-5782: our own ~14s fast-cut hype edit (public/hype/*.mp4, cut by
+   * scripts/hype/cut-reel.sh from the official highlights). Self-hosted so a
+   * muted inline <video> autoplays on iOS, which a YouTube embed never does.
+   */
+  reel?: string;
 }
 
 /**
@@ -320,6 +327,7 @@ const SINGAPORE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
       },
     },
     highlight: { kind: "youtube", src: "beTQMNNb-cE", start: 2618, end: 2648, caption: "G2 take the last round of Ancient 13-11 to beat Spirit and reach the playoffs" },
+    reel: "/hype/g2.mp4",
   },
   1: {
     pickid: 1,
@@ -336,6 +344,7 @@ const SINGAPORE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
       },
     },
     highlight: { kind: "youtube", src: "hC7p5I0Scs0", start: 4115, end: 4143, caption: "NiP win four straight rounds in triple overtime to break Legacy" },
+    reel: "/hype/nip.mp4",
   },
   145: {
     pickid: 145,
@@ -352,6 +361,7 @@ const SINGAPORE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
       },
     },
     highlight: { kind: "youtube", src: "T6GQ1VmGHXQ", start: 2840, end: 2868, caption: "FUT close out Anubis 13-9 against Spirit to punch the playoff ticket" },
+    reel: "/hype/fut.mp4",
   },
   12: {
     pickid: 12,
@@ -368,6 +378,7 @@ const SINGAPORE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
       },
     },
     highlight: { kind: "youtube", src: "o-WfBO-bdAM", start: 2985, end: 3013, caption: "NAVI finish Aurora on Mirage and book a playoff spot" },
+    reel: "/hype/navi.mp4",
   },
   89: {
     pickid: 89,
@@ -384,6 +395,7 @@ const SINGAPORE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
       },
     },
     highlight: { kind: "youtube", src: "reF_Xoutyqs", start: 1722, end: 1752, caption: "Vitality finish NiP 13-5 on Nuke to clinch a playoff spot" },
+    reel: "/hype/vitality.mp4",
   },
   149: {
     pickid: 149,
@@ -400,6 +412,7 @@ const SINGAPORE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
       },
     },
     highlight: { kind: "youtube", src: "VJI0dPiYc7o", start: 2660, end: 2688, caption: "The One hold off the MOUZ comeback on Dust2 and seal the playoffs" },
+    reel: "/hype/the-one.mp4",
   },
   85: {
     pickid: 85,
@@ -416,6 +429,7 @@ const SINGAPORE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
       },
     },
     highlight: { kind: "youtube", src: "bMwJJVGtTbE", start: 1940, end: 1970, caption: "FURIA close out Dust2 13-6 against The One to finish Stage 3 at 3-0" },
+    reel: "/hype/furia.mp4",
   },
   81: {
     pickid: 81,
@@ -432,6 +446,7 @@ const SINGAPORE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
       },
     },
     highlight: { kind: "youtube", src: "0n_S4ey_ENM", start: 2935, end: 2965, caption: "Spirit close out Dust2 against MOUZ to take the final playoff spot" },
+    reel: "/hype/spirit.mp4",
   },
 };
 

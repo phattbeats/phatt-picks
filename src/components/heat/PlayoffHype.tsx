@@ -4,12 +4,14 @@
  * Playoff hype (PHA-5782). Two moments on the bracket picker:
  *
  *  - HypeReel: the first time you crown a team (per team, per browser, per
- *    event), a 20-30s cut of that team's official highlight reel plays full
- *    screen, then the team logo rises out of smoke and the whole thing fades
- *    to black. The clip is the licensed YouTube reel trimmed by start/end (no
- *    re-hosting); the smoke + logo outro is ours, drawn in CSS.
- *  - ChampionStrike: crowning your Grand Final winner locks in with lightning
- *    and thunder. Two flashes (under the WCAG three-flash line), bolts, the
+ *    event), our own ~14s fast-cut edit of that team's Singapore run plays
+ *    full screen (a self-hosted MP4 cut by scripts/hype/cut-reel.sh), then the
+ *    team logo rises out of smoke and the whole thing fades to black. A muted
+ *    inline <video> is the one thing iOS will autoplay; a YouTube embed made
+ *    iPhone users tap play (Brandon, PHA-5782). Sound is tried first and falls
+ *    back to muted with a tap-for-sound button.
+ *  - ChampionStrike: crowning your Grand Final winner strikes lightning and
+ *    thunder. No "locked" wording: the pick is not locked until it is sealed. Two flashes (under the WCAG three-flash line), bolts, the
  *    logo slammed in, and a synthesized thunderclap (Web Audio, no asset).
  *
  * Both are skippable (tap, Escape) and honour prefers-reduced-motion: no
@@ -21,7 +23,6 @@ import { createPortal } from "react-dom";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { resolveLogoTiers } from "@/lib/logos";
 import type { TeamDef } from "@/lib/layout";
-import type { SpotlightHighlight } from "@/lib/playoff-spotlights";
 
 const seenKey = (eventId: number, pickid: number) => `hotline:hype-seen:${eventId}:${pickid}`;
 
@@ -134,7 +135,7 @@ export function ChampionStrike({
       className={`hype-strike${reduced ? " reduced" : ""}`}
       style={style}
       role="alert"
-      aria-label={`${team.name} locked in as your champion`}
+      aria-label={`${team.name} crowned as your champion`}
       onClick={onDone}
     >
       <div className="hype-strike-flash" aria-hidden="true" />
@@ -151,7 +152,6 @@ export function ChampionStrike({
         </span>
         <span className="hype-strike-eyebrow">Your champion</span>
         <span className="hype-strike-name">{team.name}</span>
-        <span className="hype-strike-lock">Locked in</span>
       </div>
     </div>,
     document.body,
@@ -160,151 +160,65 @@ export function ChampionStrike({
 
 // ── Hype reel ──────────────────────────────────────────────────────────────
 
-type YTPlayer = { destroy: () => void };
-type YTNamespace = {
-  Player: new (
-    el: HTMLElement,
-    opts: {
-      videoId: string;
-      host?: string;
-      playerVars: Record<string, string | number>;
-      events: {
-        onStateChange?: (e: { data: number }) => void;
-        onError?: () => void;
-      };
-    },
-  ) => YTPlayer;
-};
-
-let ytReady: Promise<YTNamespace> | null = null;
-function loadYouTube(): Promise<YTNamespace> {
-  const w = window as unknown as { YT?: YTNamespace & { Player?: unknown }; onYouTubeIframeAPIReady?: () => void };
-  if (w.YT?.Player) return Promise.resolve(w.YT);
-  ytReady ??= new Promise((resolve, reject) => {
-    const prev = w.onYouTubeIframeAPIReady;
-    w.onYouTubeIframeAPIReady = () => {
-      prev?.();
-      if (w.YT) resolve(w.YT);
-    };
-    const s = document.createElement("script");
-    s.src = "https://www.youtube.com/iframe_api";
-    s.async = true;
-    s.onerror = () => {
-      ytReady = null;
-      reject(new Error("yt api"));
-    };
-    document.head.appendChild(s);
-  });
-  return ytReady;
-}
-
 type Phase = "intro" | "clip" | "outro" | "black";
 
-/** Seconds of reel to play: the authored window, clamped to 15-30s. */
-export function reelWindow(h: SpotlightHighlight): { start: number; end: number } {
-  const start = h.start ?? 0;
-  const want = h.end != null ? h.end - start : 25;
-  return { start, end: start + Math.min(30, Math.max(15, want)) };
-}
+/** Title card, then the cut, then logo-out-of-smoke, then black. Fast on purpose. */
+const INTRO_MS = 650;
+const OUTRO_MS = 3200;
+/** The cuts are ~14s; never strand anyone if `ended` never fires. */
+const CLIP_GUARD_MS = 22_000;
 
 export function HypeReel({
   team,
   tag,
-  highlight,
+  reel,
   accent,
   onDone,
 }: {
   team: TeamDef;
   tag?: string;
-  highlight: SpotlightHighlight;
+  /** Path to the team's self-hosted cut (public/hype/*.mp4), or none: title → outro. */
+  reel?: string;
   accent: string | null;
   onDone: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [reduced] = useState(prefersReducedMotion);
-  const host = useRef<HTMLDivElement>(null);
+  const [muted, setMuted] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
   useEscape(onDone);
 
-  // Title card → clip.
+  // Start the cut right away, under the title card, so there is no load gap.
+  // Unmuted first (the crown tap may still count as the gesture); if the
+  // browser refuses, play muted, which iOS always allows for inline video.
   useEffect(() => {
-    if (phase !== "intro") return;
-    // No playable reel: skip straight from the title card to the smoke outro.
-    const next: Phase = highlight.kind === "youtube" ? "clip" : "outro";
-    const t = window.setTimeout(() => setPhase(next), 1400);
-    return () => window.clearTimeout(t);
-  }, [phase, highlight]);
+    const v = video.current;
+    if (!v || !reel) return;
+    v.muted = false;
+    v.play().catch(() => {
+      v.muted = true;
+      setMuted(true);
+      v.play().catch(() => setPhase("outro"));
+    });
+  }, [reel]);
 
-  // The clip: YouTube player trimmed to the window. ENDED (or an error, or a
-  // stall past the window plus slack) rolls the outro.
   useEffect(() => {
-    if (phase !== "clip") return;
-    if (!host.current || highlight.kind !== "youtube") {
-      const t = window.setTimeout(() => setPhase("outro"), 0);
+    if (phase === "intro") {
+      const t = window.setTimeout(() => setPhase(reel ? "clip" : "outro"), INTRO_MS);
       return () => window.clearTimeout(t);
     }
-    const { start, end } = reelWindow(highlight);
-    const el = document.createElement("div");
-    host.current.appendChild(el);
-    let player: YTPlayer | null = null;
-    let cancelled = false;
-    const toOutro = () => !cancelled && setPhase("outro");
-    // Safety net: never strand the user if the player never reports ENDED.
-    let guard = window.setTimeout(toOutro, (end - start + 12) * 1000);
-    loadYouTube()
-      .then((YT) => {
-        if (cancelled) return;
-        player = new YT.Player(el, {
-          videoId: highlight.src,
-          host: "https://www.youtube-nocookie.com",
-          playerVars: {
-            start,
-            end,
-            autoplay: 1,
-            controls: 0,
-            disablekb: 1,
-            fs: 0,
-            iv_load_policy: 3,
-            modestbranding: 1,
-            playsinline: 1,
-            rel: 0,
-          },
-          events: {
-            onStateChange: (e) => {
-              if (e.data === 1) {
-                // PLAYING: re-arm the guard from the real start.
-                window.clearTimeout(guard);
-                guard = window.setTimeout(toOutro, (end - start + 4) * 1000);
-              }
-              if (e.data === 0) toOutro(); // ENDED
-            },
-            onError: toOutro,
-          },
-        });
-      })
-      .catch(toOutro);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(guard);
-      try {
-        player?.destroy();
-      } catch {
-        /* already gone */
-      }
-      el.remove();
-    };
-  }, [phase, highlight]);
-
-  // Outro: logo out of smoke (~4.2s), then a beat of black, then close.
-  useEffect(() => {
+    if (phase === "clip") {
+      const t = window.setTimeout(() => setPhase("outro"), CLIP_GUARD_MS);
+      return () => window.clearTimeout(t);
+    }
     if (phase === "outro") {
-      const t = window.setTimeout(() => setPhase("black"), reduced ? 2200 : 4200);
+      video.current?.pause();
+      const t = window.setTimeout(() => setPhase("black"), reduced ? 2200 : OUTRO_MS);
       return () => window.clearTimeout(t);
     }
-    if (phase === "black") {
-      const t = window.setTimeout(onDone, 700);
-      return () => window.clearTimeout(t);
-    }
-  }, [phase, onDone, reduced]);
+    const t = window.setTimeout(onDone, 600);
+    return () => window.clearTimeout(t);
+  }, [phase, onDone, reduced, reel]);
 
   if (typeof document === "undefined") return null;
   const style = { "--c": accent ?? "var(--heat)" } as CSSProperties;
@@ -316,14 +230,25 @@ export function HypeReel({
       aria-modal="true"
       aria-label={`${team.name} hype reel`}
     >
-      <div className="hype-reel-bars" aria-hidden="true" />
+      {reel && (
+        <video
+          ref={video}
+          className="hype-reel-clip"
+          src={reel}
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+          aria-hidden="true"
+          onEnded={() => setPhase("outro")}
+          onError={() => setPhase("outro")}
+        />
+      )}
       {phase === "intro" && (
         <div className="hype-reel-title">
           {tag && <span className="t">{tag}</span>}
           <span className="n">{team.name}</span>
         </div>
       )}
-      <div className="hype-reel-clip" ref={host} aria-hidden={phase !== "clip"} />
       {(phase === "outro" || phase === "black") && (
         <div className="hype-reel-outro" aria-hidden="true">
           <div className="hype-smoke">
@@ -338,7 +263,21 @@ export function HypeReel({
       <button type="button" className="hype-skip" onClick={onDone}>
         Skip
       </button>
-      {phase === "clip" && <p className="hype-reel-cap">{highlight.caption}</p>}
+      {muted && phase === "clip" && (
+        <button
+          type="button"
+          className="hype-sound"
+          onClick={() => {
+            const v = video.current;
+            if (!v) return;
+            v.muted = false;
+            setMuted(false);
+            void v.play().catch(() => {});
+          }}
+        >
+          Tap for sound
+        </button>
+      )}
     </div>,
     document.body,
   );
