@@ -3,13 +3,10 @@
 /**
  * Playoff hype (PHA-5782). Two moments on the bracket picker:
  *
- *  - HypeReel: the first time you crown a team (per team, per browser, per
- *    event), our own ~14s fast-cut edit of that team's Singapore run plays
- *    full screen (a self-hosted MP4 cut by scripts/hype/cut-reel.sh), then the
- *    team logo rises out of smoke and the whole thing fades to black. A muted
- *    inline <video> is the one thing iOS will autoplay; a YouTube embed made
- *    iPhone users tap play (Brandon, PHA-5782). Sound is tried first and falls
- *    back to muted with a tap-for-sound button.
+ *  - HypeCard: the first time you crown a team (per team, per browser, per
+ *    event), a ~3s black card: the logo rises out of smoke with the team's
+ *    tag line and name, then fades to black. The ~14s hype reel no longer
+ *    autoplays here; it plays on demand from the ★ storyline.
  *  - ChampionStrike: crowning your Grand Final winner strikes lightning and
  *    thunder. No "locked" wording: the pick is not locked until it is sealed. Two flashes (under the WCAG three-flash line), bolts, the
  *    logo slammed in, and a synthesized thunderclap (Web Audio, no asset).
@@ -18,7 +15,7 @@
  * flashes, no shake, no drift, just the logo and a soft glow.
  */
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { resolveLogoTiers } from "@/lib/logos";
@@ -158,126 +155,67 @@ export function ChampionStrike({
   );
 }
 
-// ── Hype reel ──────────────────────────────────────────────────────────────
+// ── Hype card ──────────────────────────────────────────────────────────────
 
-type Phase = "intro" | "clip" | "outro" | "black";
+/**
+ * Black screen, smoke, the logo rising with its tag line ("DARK HORSE ·
+ * UNDEFEATED") and name, then fade to black. No video: the hype reel lives
+ * on the ★ storyline, played on demand (Brandon, PHA-5782).
+ */
+const CARD_MS = 2600;
+const BLACK_MS = 300;
 
-/** Title card, then the cut, then logo-out-of-smoke, then black. Fast on purpose. */
-const INTRO_MS = 650;
-const OUTRO_MS = 3200;
-/** The cuts are ~14s; never strand anyone if `ended` never fires. */
-const CLIP_GUARD_MS = 22_000;
-
-export function HypeReel({
+export function HypeCard({
   team,
   tag,
-  reel,
   accent,
   onDone,
 }: {
   team: TeamDef;
   tag?: string;
-  /** Path to the team's self-hosted cut (public/hype/*.mp4), or none: title → outro. */
-  reel?: string;
   accent: string | null;
   onDone: () => void;
 }) {
-  const [phase, setPhase] = useState<Phase>("intro");
+  const [black, setBlack] = useState(false);
   const [reduced] = useState(prefersReducedMotion);
-  const [muted, setMuted] = useState(false);
-  const video = useRef<HTMLVideoElement>(null);
   useEscape(onDone);
 
-  // Start the cut right away, under the title card, so there is no load gap.
-  // Unmuted first (the crown tap may still count as the gesture); if the
-  // browser refuses, play muted, which iOS always allows for inline video.
   useEffect(() => {
-    const v = video.current;
-    if (!v || !reel) return;
-    v.muted = false;
-    v.play().catch(() => {
-      v.muted = true;
-      setMuted(true);
-      v.play().catch(() => setPhase("outro"));
-    });
-  }, [reel]);
-
-  useEffect(() => {
-    if (phase === "intro") {
-      const t = window.setTimeout(() => setPhase(reel ? "clip" : "outro"), INTRO_MS);
+    if (black) {
+      const t = window.setTimeout(onDone, BLACK_MS);
       return () => window.clearTimeout(t);
     }
-    if (phase === "clip") {
-      const t = window.setTimeout(() => setPhase("outro"), CLIP_GUARD_MS);
-      return () => window.clearTimeout(t);
-    }
-    if (phase === "outro") {
-      video.current?.pause();
-      const t = window.setTimeout(() => setPhase("black"), reduced ? 2200 : OUTRO_MS);
-      return () => window.clearTimeout(t);
-    }
-    const t = window.setTimeout(onDone, 600);
+    const t = window.setTimeout(() => setBlack(true), reduced ? 2200 : CARD_MS);
     return () => window.clearTimeout(t);
-  }, [phase, onDone, reduced, reel]);
+  }, [black, onDone, reduced]);
 
   if (typeof document === "undefined") return null;
   const style = { "--c": accent ?? "var(--heat)" } as CSSProperties;
   return createPortal(
     <div
-      className={`hype-reel is-${phase}${reduced ? " reduced" : ""}`}
+      className={`hype-reel${black ? " is-black" : ""}${reduced ? " reduced" : ""}`}
       style={style}
       role="dialog"
       aria-modal="true"
-      aria-label={`${team.name} hype reel`}
+      aria-label={tag ? `${team.name}: ${tag}` : team.name}
+      onClick={onDone}
     >
-      {reel && (
-        <video
-          ref={video}
-          className="hype-reel-clip"
-          src={reel}
-          playsInline
-          preload="auto"
-          disablePictureInPicture
-          aria-hidden="true"
-          onEnded={() => setPhase("outro")}
-          onError={() => setPhase("outro")}
-        />
-      )}
-      {phase === "intro" && (
-        <div className="hype-reel-title">
-          {tag && <span className="t">{tag}</span>}
-          <span className="n">{team.name}</span>
+      <div className="hype-reel-outro" aria-hidden="true">
+        <div className="hype-smoke">
+          <i /><i /><i /><i /><i /><i />
         </div>
-      )}
-      {(phase === "outro" || phase === "black") && (
-        <div className="hype-reel-outro" aria-hidden="true">
-          <div className="hype-smoke">
-            <i /><i /><i /><i /><i /><i />
+        <div className="hype-reel-logo">
+          <TeamLogo tiers={resolveLogoTiers(team)} teamName={team.name} size={150} />
+          <div className="hype-reel-title">
+            {tag && <span className="t">{tag}</span>}
+            <span className="n">{team.name}</span>
           </div>
-          <span className="hype-reel-logo">
-            <TeamLogo tiers={resolveLogoTiers(team)} teamName={team.name} size={168} />
-          </span>
-          <div className="hype-reel-fade" />
         </div>
-      )}
+        <div className="hype-reel-fade" />
+      </div>
       <button type="button" className="hype-skip" onClick={onDone}>
         Skip
       </button>
-      {muted && phase === "clip" && (
-        <button
-          type="button"
-          className="hype-sound"
-          onClick={() => {
-            const v = video.current;
-            if (!v) return;
-            v.muted = false;
-            setMuted(false);
-            void v.play().catch(() => {});
-          }}
-        >
-          Tap for sound
-        </button>
-      )}
     </div>,
     document.body,
   );

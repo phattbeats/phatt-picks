@@ -33,7 +33,7 @@ import { LockInStage } from "@/components/LockInStage";
 import { SealPicks, sealStatusText } from "@/components/sg/picks/SealPicks";
 import { playoffSealUnitFor, type SealView } from "@/lib/pick-lock-core";
 import { spotlightForPickid, teamAccent } from "@/lib/playoff-spotlights";
-import { ChampionStrike, HypeReel, claimFirstHype } from "@/components/heat/PlayoffHype";
+import { ChampionStrike, HypeCard, claimFirstHype } from "@/components/heat/PlayoffHype";
 import { teamHref, teamPortrait } from "@/components/sg/teams/team-assets";
 import type { TeamDef } from "@/lib/layout";
 import type { TeamStats } from "@/lib/team-stats-core";
@@ -207,8 +207,7 @@ export function PlayoffBracketPicker({
           setReelTeam(null);
           setStrikeTeam(team);
         } else {
-          const reel = spotlightForPickid(eventId, teamId)?.reel;
-          if (reel && claimFirstHype(eventId, teamId)) setReelTeam(team);
+          if (spotlightForPickid(eventId, teamId) && claimFirstHype(eventId, teamId)) setReelTeam(team);
         }
       }
       setSlots((prevSlots) => {
@@ -340,11 +339,10 @@ export function PlayoffBracketPicker({
 
       {reelTeam && (() => {
         const spot = spotlightForPickid(eventId, reelTeam.pickid);
-        return spot?.reel ? (
-          <HypeReel
+        return spot ? (
+          <HypeCard
             team={reelTeam}
             tag={spot.narrative.tag}
-            reel={spot.reel}
             accent={teamAccent(reelTeam)}
             onDone={closeReel}
           />
