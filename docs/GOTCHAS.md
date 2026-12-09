@@ -253,6 +253,25 @@ important lesson is that a whole-browser freeze is almost never the JS heap.
 - **Rule:** to review a session-gated page on live, **mint a session JWT** (read
   `NEXTAUTH_SECRET` from the container env) rather than relying on the cookie bypass.
 
+### Playoff 412 "Precondition Failed" = a stale bracket on Steam, not an outage (PHA-5798)
+
+Valve checks every playoff write against the bracket it already holds, both ways:
+- **upstream** — an SF/GF pick must be a team that wins one of its feeder matches on Steam;
+- **downstream** — a QF/SF winner can't change while a later round on Steam still advances the old winner.
+
+So a player who synced one bracket (say 145 wins QF 285 *and* SF 288) and then switches to another
+team (FURIA 12 for both) deadlocks: QF 285→12 412s because SF 288 still holds 145, and SF 288→12
+412s because 12 doesn't win QF 285 on Steam. Every other pick still writes fine. Re-sending either
+pick hits the same wall, so 412 is never retried; the pill says "Steam bracket conflict" with the
+synced count (`verify-bracket-conflict`).
+
+**Safe fix, verified live 2026-12-09 on event 27:** read `GetTournamentPredictions` first and
+confirm the state exactly; then **park the downstream pick on the other feeder's current Steam
+winner** (SF 288 → 59, the QF 284 winner), write the upstream change (QF 285 → 12), then write the
+real downstream pick (SF 288 → 12). Re-read after every write and stop at the first non-200. If the
+GF also holds the old team, park the GF first (on the other SF's winner) and unwind top-down.
+Not automated yet. The planner does not know the bracket feed topology.
+
 ### Playoff (and off-roster Swiss) winners never turn green — the seed-swap / off-roster rejection class
 This is the single most-repeated outcome bug in this repo: a match clearly finished, the
 source clearly has the winner, but the bracket/leaderboard never scores it. It bit Swiss as
