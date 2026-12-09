@@ -32,7 +32,8 @@ import { SpotlightModal, type SpotlightMarketLine } from "@/components/ui/Spotli
 import { LockInStage } from "@/components/LockInStage";
 import { SealPicks, sealStatusText } from "@/components/sg/picks/SealPicks";
 import { playoffSealUnitFor, type SealView } from "@/lib/pick-lock-core";
-import { teamAccent } from "@/lib/playoff-spotlights";
+import { spotlightForPickid, teamAccent } from "@/lib/playoff-spotlights";
+import { ChampionStrike, HypeReel, claimFirstHype } from "@/components/heat/PlayoffHype";
 import { teamHref, teamPortrait } from "@/components/sg/teams/team-assets";
 import type { TeamDef } from "@/lib/layout";
 import type { TeamStats } from "@/lib/team-stats-core";
@@ -111,6 +112,12 @@ export function PlayoffBracketPicker({
   const canEdit = enabled && !seal;
 
   const [statsTeam, setStatsTeam] = useState<TeamDef | null>(null);
+  // PHA-5782: the first crown of a team rolls its hype reel; crowning the
+  // Grand Final winner strikes lightning. One overlay at a time.
+  const [reelTeam, setReelTeam] = useState<TeamDef | null>(null);
+  const [strikeTeam, setStrikeTeam] = useState<TeamDef | null>(null);
+  const closeReel = useCallback(() => setReelTeam(null), []);
+  const closeStrike = useCallback(() => setStrikeTeam(null), []);
   // Draft version last pushed to Steam; any later local change = "not on Steam".
   const [syncedVersion, setSyncedVersion] = useState(0);
   const [dragOver, setDragOver] = useState<number | null>(null);
@@ -187,9 +194,23 @@ export function PlayoffBracketPicker({
   // Crown `teamId` the winner of `groupId`, then re-resolve so the advance
   // propagates and any now-impossible downstream pick is pruned. The save effect
   // above picks up the new state.
+  const finalGroupId = useMemo(
+    () => model.rounds.find((r) => r.key === "GF")?.matches[0]?.groupId ?? null,
+    [model],
+  );
   const crown = useCallback(
     (groupId: number, teamId: number) => {
       if (!canEdit || teamId <= 0) return;
+      const team = teamMap.get(teamId);
+      if (team && picks[groupId] !== teamId) {
+        if (groupId === finalGroupId) {
+          setReelTeam(null);
+          setStrikeTeam(team);
+        } else {
+          const reel = spotlightForPickid(eventId, teamId)?.reel;
+          if (reel && claimFirstHype(eventId, teamId)) setReelTeam(team);
+        }
+      }
       setSlots((prevSlots) => {
         const prev = resolveBracketPicks(model, fromSlots(prevSlots)).picks;
         return prev[groupId] === teamId
@@ -197,7 +218,7 @@ export function PlayoffBracketPicker({
           : toSlots(resolveBracketPicks(model, { ...prev, [groupId]: teamId }).picks);
       });
     },
-    [canEdit, model, setSlots],
+    [canEdit, model, setSlots, teamMap, picks, finalGroupId, eventId],
   );
 
   const champion =
@@ -239,7 +260,7 @@ export function PlayoffBracketPicker({
           <span className="eyebrow">
             Playoffs · <b>{venue.venue}</b> · {venue.dates}
           </span>
-          <h2 className="display">{enabled ? <>Eight in.<br />Pick the one.</> : <>Your bracket.<br />Sealed.</>}</h2>
+          <h2 className="display">{enabled ? "Eight left. Crown one." : "Your bracket. Sealed."}</h2>
           <p>
             {enabled ? (
               <>
@@ -294,7 +315,7 @@ export function PlayoffBracketPicker({
                 onSpotlight={setStatsTeam}
               />
             ))}
-            {round.key === "GF" && <ChampionCard champion={champion} />}
+            {round.key === "GF" && <ChampionCard champion={champion} struck={strikeTeam != null} />}
           </div>
         ))}
       </div>
@@ -317,6 +338,20 @@ export function PlayoffBracketPicker({
           </div>
         ))}
 
+      {reelTeam && (() => {
+        const spot = spotlightForPickid(eventId, reelTeam.pickid);
+        return spot?.reel ? (
+          <HypeReel
+            team={reelTeam}
+            tag={spot.narrative.tag}
+            reel={spot.reel}
+            accent={teamAccent(reelTeam)}
+            onDone={closeReel}
+          />
+        ) : null;
+      })()}
+      {strikeTeam && <ChampionStrike team={strikeTeam} accent={teamAccent(strikeTeam)} onDone={closeStrike} />}
+
       {statsTeam && (
         <SpotlightModal
           eventId={eventId}
@@ -332,12 +367,12 @@ export function PlayoffBracketPicker({
 }
 
 /** "Your champion" — the cutout on a faint radial of the team colour. */
-function ChampionCard({ champion }: { champion: TeamDef | undefined }) {
+function ChampionCard({ champion, struck }: { champion: TeamDef | undefined; struck: boolean }) {
   const accent = champion ? teamAccent(champion) : null;
   const portrait = champion ? teamPortrait(champion.pickid) : null;
   const style = accent ? ({ "--c": accent } as CSSProperties) : undefined;
   return (
-    <div className={`sgb-champ${champion ? "" : " empty"}`} style={style}>
+    <div className={`sgb-champ${champion ? "" : " empty"}${struck ? " struck" : ""}`} style={style}>
       {portrait ? (
         // eslint-disable-next-line @next/next/no-img-element -- static cutout
         <img src={portrait} alt="" loading="lazy" />
@@ -432,7 +467,7 @@ function PickSide({
   pick: number;
   teamMap: Map<number, TeamDef>;
   enabled: boolean;
-  /** Show the Spotlight button (Quarterfinals only — see PickCell). */
+  /** Show the storyline star (Quarterfinals only — see PickCell). */
   scoutable: boolean;
   /** QF slots are seeded by Valve; later slots are fed by your own calls. */
   firstRound: boolean;
@@ -480,15 +515,16 @@ function PickSide({
         <TeamLogo tiers={resolveLogoTiers(team)} teamName={team.name} size={24} />
       </span>
       <span className="nm">{team.name}</span>
-      {/* Spotlight — a labelled sibling tap target with stopPropagation so it
-          stays usable while the whole row is also the crown-the-winner button. */}
+      {/* Storyline star (PHA-5782: a gold star, no word) — a labelled sibling
+          tap target with stopPropagation so it stays usable while the whole row
+          is also the crown-the-winner button. */}
       {scoutable && (
         <span
           className="sgb-spot"
           role="button"
           tabIndex={0}
-          aria-label={`Open ${team.name} spotlight`}
-          title={`${team.name} spotlight`}
+          aria-label={`Open the ${team.name} storyline`}
+          title={`${team.name} storyline`}
           onClick={(e) => {
             e.stopPropagation();
             onSpotlight(team);
@@ -502,7 +538,6 @@ function PickSide({
           }}
         >
           <span aria-hidden="true">★</span>
-          <span className="lbl">Spotlight</span>
         </span>
       )}
       {isWinner && (

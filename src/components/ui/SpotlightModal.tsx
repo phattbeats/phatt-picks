@@ -129,7 +129,7 @@ export function SpotlightModal({ eventId, team, onClose, liveStats, liveAsOf, ma
       className="tsd-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={`${team.name} spotlight`}
+      aria-label={`${team.name} storyline`}
       onClick={onClose}
     >
       <div
@@ -169,48 +169,33 @@ export function SpotlightModal({ eventId, team, onClose, liveStats, liveAsOf, ma
         {spot && (
           <section className="spot-sec">
             <div className="spot-story">
-              <div className="spot-beat">
-                <span className="spot-beat-tag">BEFORE</span>
-                <p>{spot.narrative.before}</p>
-              </div>
-              <div className="spot-beat">
-                <span className="spot-beat-tag now">NOW</span>
-                <p>{spot.narrative.during}</p>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* Highlight */}
-        {highlight && embedUrl && (
-          <section className="spot-sec">
-            <h4 className="tsd-sec-title">Highlight</h4>
-            <div className="spot-clip">
-              {playing ? (
-                <iframe
-                  className="spot-clip-frame"
-                  src={`${embedUrl}&autoplay=1`}
-                  title={`${team.name} highlight`}
-                  allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
+              {spot.narrative.beats ? (
+                // One storyline, not four labelled boxes (PHA-5782): season,
+                // this Major, the wire, the crowd, read straight through.
+                <div className="spot-beat spot-storyline">
+                  <span className="spot-beat-tag now">THE STORYLINE</span>
+                  {[
+                    spot.narrative.beats.season,
+                    spot.narrative.beats.major,
+                    spot.narrative.beats.wire,
+                    spot.narrative.beats.crowd,
+                  ].map((para, i) => (
+                    <p key={i}>{para}</p>
+                  ))}
+                </div>
               ) : (
-                <button
-                  type="button"
-                  className="spot-clip-poster"
-                  onClick={() => setPlaying(true)}
-                  aria-label="Play highlight"
-                  style={poster ? { backgroundImage: `url(${poster})` } : undefined}
-                >
-                  <span className="spot-clip-play" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                      <path d="M8 5v14l11-7z" />
-                    </svg>
-                  </span>
-                </button>
+                <>
+                  <div className="spot-beat">
+                    <span className="spot-beat-tag">BEFORE</span>
+                    <p>{spot.narrative.before}</p>
+                  </div>
+                  <div className="spot-beat">
+                    <span className="spot-beat-tag now">NOW</span>
+                    <p>{spot.narrative.during}</p>
+                  </div>
+                </>
               )}
             </div>
-            <p className="spot-clip-cap">{highlight.caption}</p>
           </section>
         )}
 
@@ -258,6 +243,56 @@ export function SpotlightModal({ eventId, team, onClose, liveStats, liveAsOf, ma
             </div>
           )}
         </section>
+
+        {/* Highlight: our own hype cut when there is one (plays inline on iOS),
+            else the tap-to-play YouTube reel. */}
+        {spot?.reel ? (
+          <section className="spot-sec">
+            <h4 className="tsd-sec-title">Hype reel</h4>
+            <div className="spot-clip spot-clip-reel">
+              <video
+                className="spot-clip-frame"
+                src={spot.reel}
+                controls
+                playsInline
+                preload="metadata"
+                aria-label={`${team.name} hype reel`}
+              />
+            </div>
+          </section>
+        ) : (
+          highlight && embedUrl && (
+          <section className="spot-sec">
+            <h4 className="tsd-sec-title">Highlight</h4>
+            <div className="spot-clip">
+              {playing ? (
+                <iframe
+                  className="spot-clip-frame"
+                  src={`${embedUrl}&autoplay=1`}
+                  title={`${team.name} highlight`}
+                  allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="spot-clip-poster"
+                  onClick={() => setPlaying(true)}
+                  aria-label="Play highlight"
+                  style={poster ? { backgroundImage: `url(${poster})` } : undefined}
+                >
+                  <span className="spot-clip-play" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  </span>
+                </button>
+              )}
+            </div>
+            <p className="spot-clip-cap">{highlight.caption}</p>
+          </section>
+          )
+        )}
 
         {/* The tape, roster + last 5 (the old dossier, kept for scouts) */}
         {stats && (

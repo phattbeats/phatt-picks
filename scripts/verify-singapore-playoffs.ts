@@ -105,8 +105,11 @@ check("every seeded team gets a card", QF.flat().every((p) => deck.some((s) => s
 check("Cologne's deck is unchanged", JSON.stringify(buildPlayoffWrappedDeck(facts, null, {})).includes("CHAMPION OF COLOGNE"));
 
 console.log("\n[5] spotlights are Singapore's, not Cologne's");
-check("no Cologne spotlight on Singapore's FURIA (85)", spotlightForPickid(27, 85) === null && spotlightForPickid(26, 85) !== null);
-check("Singapore's qualified strip starts empty", authoredSpotlightPickids(27).length === 0);
+// PHA-5782: Singapore's eight are authored; FURIA (85) exists at both Majors,
+// so the two stories must be different objects with different seed lines.
+const sgFuria = spotlightForPickid(27, 85), cgFuria = spotlightForPickid(26, 85);
+check("Singapore's FURIA (85) is its own story, not Cologne's", !!sgFuria && !!cgFuria && sgFuria !== cgFuria && sgFuria.narrative.seedLine !== cgFuria.narrative.seedLine);
+check("no Singapore story mentions Cologne as the current event", authoredSpotlightPickids(27).every((p) => !/Advanced .* from Stage 3 · B8/.test(spotlightForPickid(27, p)!.narrative.seedLine)));
 
 console.log(`\nverify-singapore-playoffs: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

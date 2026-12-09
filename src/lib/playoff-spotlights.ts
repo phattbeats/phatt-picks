@@ -64,12 +64,31 @@ export interface SpotlightNarrative {
   before: string;
   /** What this event has made them. 1-2 sentences. */
   during: string;
+  /**
+   * PHA-5782 storyline (Singapore on). When present the modal shows these four
+   * as one continuous storyline instead of BEFORE / NOW: the whole season, this
+   * Major, the news and rumors around the squad, and what the community is
+   * saying, in that order, with no section labels (Brandon: one section). Pregame-show
+   * voice, every claim sourced; rumors labelled as rumors.
+   */
+  beats?: {
+    season: string;
+    major: string;
+    wire: string;
+    crowd: string;
+  };
 }
 
 export interface TeamSpotlight {
   pickid: number;
   narrative: SpotlightNarrative;
   highlight?: SpotlightHighlight;
+  /**
+   * PHA-5782: our own ~14s fast-cut hype edit (public/hype/*.mp4, cut by
+   * scripts/hype/cut-reel.sh from the official highlights). Self-hosted so a
+   * muted inline <video> autoplays on iOS, which a YouTube embed never does.
+   */
+  reel?: string;
 }
 
 /**
@@ -282,10 +301,159 @@ const COLOGNE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
   // dossier-only fallback (roster + last 5), never a placeholder story.
 };
 
-/** eventId → pickid → authored spotlight. Singapore (27) fills in as its field clinches. */
+/**
+ * PGL Singapore 2026 (event 27), PHA-5782. The eight quarterfinalists in
+ * bracket order (Dec 10: G2-NiP, FUT-NAVI; Dec 11: Vitality-The One,
+ * FURIA-Spirit). Four beats each, pregame-show voice. Every claim was sourced
+ * on 2026-12-07 (HLTV, Dust2.us, GosuGamers, Strafe, pley.gg, cs2news, team
+ * sites), rumors are labelled, and odds are as quoted that week. Reels are the
+ * official PGL Counter-Strike Highlights cuts (oEmbed-verified), trimmed to the
+ * series-winning rounds. Windows were placed from preview frames, so they may
+ * be off by 5-10s.
+ */
+const SINGAPORE_SPOTLIGHTS: Record<number, TeamSpotlight> = {
+  59: {
+    pickid: 59,
+    narrative: {
+      tag: "THE UNLIKELY RUN",
+      seedLine: "3-0 in Stage 2 · 3-1 in Stage 3",
+      before: "A team outside the top 10 coming off a disappointing season, with a new AWPer and a seven-series losing streak against Spirit.",
+      during: "Six series wins from seven, including an upset of Vitality and the win that finally ended the Spirit curse.",
+      beats: {
+        season: "G2 rebuilt on the fly. NertZ arrived in a March swap that sent malbsMd to Liquid. After a Cologne quarterfinal loss to Spirit they benched SunPayus and brought in r1nkle from NiP for a more aggressive AWP. They kept knocking on the playoff door all year and kept getting turned away.",
+        major: "Stage 2 was a 3-0 sweep without a dropped map. Then they opened Stage 3 by taking down Vitality. Legacy fell in overtime on Inferno. Then came Spirit, the team that had beaten them seven straight series. G2 won Nuke 16-14 in overtime, came back from 11-7 down on Ancient and took it 13-11. The curse is dead.",
+        wire: "No roster changes. huNter-, NertZ, HeavyGod, MATYS and r1nkle are the five. SunPayus officially left on September 29. Rumor: he is reportedly close to joining FUT on the other side of this bracket.",
+        crowd: "After Stage 2 the headlines said G2 could not keep it up. They kept it up. Their Polymarket odds to reach the final jumped 15 points in a week, the biggest climb of any contender, and the books make them favorites over NiP.",
+      },
+    },
+    highlight: { kind: "youtube", src: "beTQMNNb-cE", start: 2618, end: 2648, caption: "G2 take the last round of Ancient 13-11 to beat Spirit and reach the playoffs" },
+    reel: "/hype/g2.mp4",
+  },
+  1: {
+    pickid: 1,
+    narrative: {
+      tag: "CINDERELLA FROM STAGE ONE",
+      seedLine: "3-0 in Stage 1 · 3-1 in Stage 2 · 3-2 in Stage 3",
+      before: "A rebuilt side outside the world top ten, with a captain on loan and no Major playoff appearance since 2022.",
+      during: "The only team in Singapore to clear all three Swiss stages, and the run ended with a 22-18 triple overtime win on Mirage.",
+      beats: {
+        season: "NiP tore it down over the summer. cairne was benched, Snappi stepped away, Krimbo came in on loan from BIG to call it, and adamb came home from OG in September. The new five won 1win Private Club Season 1 straight away.",
+        major: "Three stages. Eleven series. They went 3-0 in Stage 1, beat NAVI in Stage 2 and swept the reigning champions Falcons in Stage 3. Then came the win-or-go-home decider against Legacy, the team that had beaten them twice this year. NiP lost Inferno, took Ancient and won Mirage 22-18 in triple overtime. xKacpersky dropped 36 kills on that map and 65 across the series.",
+        wire: "Krimbo's loan from BIG runs through the end of 2026, and no permanent deal has been announced. adamb signed in September and the rest of the roster is settled. No transfer rumors around the five right now.",
+        crowd: "Dust2.us calls it a Cinderella run, and coach Xizt could not hide his joy after Legacy. The market still leans G2, at about 1.52 to 2.35. The old Ninjas faithful are back for the club's first Major playoff run of the CS2 era.",
+      },
+    },
+    highlight: { kind: "youtube", src: "hC7p5I0Scs0", start: 4115, end: 4143, caption: "NiP win four straight rounds in triple overtime to break Legacy" },
+    reel: "/hype/nip.mp4",
+  },
+  145: {
+    pickid: 145,
+    narrative: {
+      tag: "THE UNBEATEN DARK HORSE",
+      seedLine: "3-0 in Stage 2 · 3-0 in Stage 3",
+      before: "The former NAVI Junior core, with a PGL Bucharest trophy and an Esports World Cup final already on the 2026 shelf.",
+      during: "The only team in Singapore without a series loss. Six straight wins and the organization's first ever Major playoff.",
+      beats: {
+        season: "FUT took their first tier-one CS2 trophy in April, crushing Astralis 3-1 in the PGL Bucharest final. In August they marched all the way to the Esports World Cup final and fell 3-1 to Spirit. The ceiling was already proven.",
+        major: "Perfect. Stage 2 went FlyQuest, 100 Thieves and Astralis, with dem0n dropping 36 kills on Astralis. Stage 3 went MOUZ, G2 and Spirit, and Spirit were the only team to even take a map. Six series, zero losses.",
+        wire: "FUT extended dem0n, dziugss and coach coolio on August 26. Analyst BanKs claimed NAVI offered dziugss and dem0n spots and both reportedly said no, which NAVI never confirmed. Now FUT draw NAVI in the quarterfinal.",
+        crowd: "HLTV calls FUT the dark horse of the event and most previews pick them over NAVI. The books cannot split it, around 1.80 against 1.90. The academy against the parent club. Thorin has already said NAVI may regret letting dziugss get away.",
+      },
+    },
+    highlight: { kind: "youtube", src: "T6GQ1VmGHXQ", start: 2840, end: 2868, caption: "FUT close out Anubis 13-9 against Spirit to punch the playoff ticket" },
+    reel: "/hype/fut.mp4",
+  },
+  12: {
+    pickid: 12,
+    narrative: {
+      tag: "SURVIVORS ON THE BRINK",
+      seedLine: "3-2 in Stage 2 · 3-2 in Stage 3",
+      before: "The IEM Atlanta champions, fresh off a top three in Beijing, hounded by questions about whether this core can win big again.",
+      during: "Two straight elimination escapes, a double overtime Nuke against The MongolZ and a sweep of Aurora with everything on the line.",
+      beats: {
+        season: "NAVI swept GamerLegion 3-0 in May to win IEM Atlanta, and w0nderful took his first career MVP. Then came the slide. Out to G2 at the Cologne Major, 9th to 16th at the Esports World Cup, an early BLAST Open exit. They answered with a top three at IEM Beijing.",
+        major: "NAVI live on the edge. Stage 2 came down to a 19-17 double overtime Nuke against The MongolZ. Stage 3 went the same way. They beat Legacy, lost to FURIA, lost to Vitality in overtime of the deciding map, then swept BB and Aurora to survive. makazze was MVP against Aurora.",
+        wire: "Rumor: chopper says NAVI plan two roster changes, and insider harumi claims iM's exit is already decided. Draft5 reports NAVI and Legacy are both chasing MIBR's insani. NAVI and iM have confirmed none of it.",
+        crowd: "The mood is anxious. Analysts have doubted this core for months, and the rumors landed right before the quarterfinal. The books have them as slight underdogs to FUT, their own former academy team. b1t told HLTV the team always knew its potential was much higher.",
+      },
+    },
+    highlight: { kind: "youtube", src: "o-WfBO-bdAM", start: 2985, end: 3013, caption: "NAVI finish Aurora on Mirage and book a playoff spot" },
+    reel: "/hype/navi.mp4",
+  },
+  89: {
+    pickid: 89,
+    narrative: {
+      tag: "THE TROPHY MACHINE",
+      seedLine: "3-1 in Stage 3",
+      before: "The most decorated team of 2026, playing through stand-ins and new babies all autumn.",
+      during: "G2 beat them in the opener, then they won three straight series to reach the playoffs as the bookmakers' favorite.",
+      beats: {
+        season: "Five titles before the summer: IEM Krakow, PGL Cluj-Napoca, BLAST Open Rotterdam, IEM Rio and BLAST Rivals Season 1. ZywOo took the Krakow MVP with his best ever big-event rating. Falcons knocked them out of the Cologne quarterfinal, and they answered with StarSeries Fall and a 3-0 ESL Pro League final over MOUZ.",
+        major: "G2 took them down in the opener. Vitality did not blink. They beat Astralis, outlasted NAVI 16-12 in overtime on the deciding map, then crushed NiP 13-6 and 13-5. ZywOo went 40-15 in that series.",
+        wire: "apEX and mezii are back from paternity leave, after jL stood in at BLAST Open Porto and PGL Masters Bucharest. Those stand-in games changed Vitality's registered roster, so apEX is playing this Major without a player sticker. \"I couldn't ask them to play with another stand-in for my sticker,\" he said. No transfer rumors.",
+        crowd: "The favorite. The books have them around 1.13 against The One, and Dust2.us calls them a clear title favorite. The one crack anyone can find is that G2 already beat them in Singapore.",
+      },
+    },
+    highlight: { kind: "youtube", src: "reF_Xoutyqs", start: 1722, end: 1752, caption: "Vitality finish NiP 13-5 on Nuke to clinch a playoff spot" },
+    reel: "/hype/vitality.mp4",
+  },
+  149: {
+    pickid: 149,
+    narrative: {
+      tag: "ROLLS-ROYCE ON THE LINE",
+      seedLine: "3-1 in Stage 3",
+      before: "The all-Russian lineup 1win picked up from TDK in August, ranked 15th by HLTV and playing under a neutral name.",
+      during: "A giant-killing run past Aurora, the reigning champions Falcons and MOUZ turned a mid-table seed into a quarterfinalist.",
+      beats: {
+        season: "On August 1, 1win benched its whole roster and signed nafany's TDK squad of Ax1Le, fame, BELCHONOKK and ArtFr0st, coached by groove. As TDK they had won the ESL Challenger League Europe Finals. In 1win colors they beat G2, Legacy and Spirit at ESL Pro League and won the Moscow Cyber Games.",
+        major: "They swept Aurora, then swept the reigning Major champions Falcons. FURIA stopped them. They came back to beat MOUZ, with Ax1Le at a 2.24 rating on Cache, and held on on Dust2 as MOUZ clawed from 9-3 down to 12-11.",
+        wire: "They play as The One because Singapore law bars promoting gambling operators it has not licensed. The roster is unchanged. ArtFr0st is on loan from BetBoom and BELCHONOKK on loan from PARIVISION. No transfer rumors.",
+        crowd: "Everyone is talking about the car. The 1win owner promised every player a Rolls-Royce if they win the Major, and the BC.Game CEO matched it and added jewellery. One prediction model gives them a 24% chance against Vitality. The underdog role fits.",
+      },
+    },
+    highlight: { kind: "youtube", src: "VJI0dPiYc7o", start: 2660, end: 2688, caption: "The One hold off the MOUZ comeback on Dust2 and seal the playoffs" },
+    reel: "/hype/the-one.mp4",
+  },
+  85: {
+    pickid: 85,
+    narrative: {
+      tag: "THE WORLD NO. 1",
+      seedLine: "3-0 in Stage 3",
+      before: "The HLTV No. 1 team on a three-trophy autumn heater, still carrying the scar of a 3-0 loss in the Cologne Major final.",
+      during: "The first team through Stage 3 without a series loss, and in a lot of books the Major favorite.",
+      beats: {
+        season: "FURIA lost two of 2026's biggest finals, to Vitality at IEM Krakow and to Falcons 3-0 in the Cologne Major final. Then the fall turned gold: the Thunderpick World Championship, PGL Masters Bucharest, and a 3-0 sweep of Spirit at BLAST Rivals. That run made them the world No. 1.",
+        major: "Clean. They beat NiP 13-11 on both Ancient and Inferno. They dropped Ancient to NAVI, then took Inferno and buried them 13-2 on Mirage. Then they rolled The One 13-1 on Cache and 13-6 on Dust2, with molodoy going 21-6 on Cache.",
+        wire: "FalleN is staying. On November 30 he reversed his retirement plans and said he will keep playing in 2027. molodoy told HLTV the team was stunned when he told them at practice on day one in Singapore. No transfer rumors around this five.",
+        crowd: "FURIA are favored in the quarterfinal, around 1.72 against 2.00, and about 63 percent of HLTV fans pick them. The quarterfinal looks a lot like a grand final played three rounds early.",
+      },
+    },
+    highlight: { kind: "youtube", src: "bMwJJVGtTbE", start: 1940, end: 1970, caption: "FURIA close out Dust2 13-6 against The One to finish Stage 3 at 3-0" },
+    reel: "/hype/furia.mp4",
+  },
+  81: {
+    pickid: 81,
+    narrative: {
+      tag: "DONK NEVER DIES",
+      seedLine: "3-2 in Stage 3 · last team in",
+      before: "Three-time 2026 champions led by donk, MVP of all three, but swept by FURIA in the last final they played.",
+      during: "Two straight series losses had them one map from home. Then donk dragged them past MOUZ to take the last playoff spot.",
+      beats: {
+        season: "Spirit beat Falcons 3-0 to win PGL Astana in May. Then they won the Esports World Cup over FUT and BLAST Open Porto over MOUZ, and donk was MVP of all three. The scars are real too. They lost the IEM Rio final to Vitality, the Cologne Major semifinal to Falcons and the BLAST Rivals final to FURIA.",
+        major: "They started 2-0 over Astralis and Nemiga. Then FUT beat them and G2 swept them, snapping Spirit's seven-series streak over G2. In the decider against MOUZ they lost Ancient, then won Mirage and Dust2. donk finished 61-38 with a 1.56 rating.",
+        wire: "Rumor: Inner Circle owner Alexander Slobozhenko said in late October that Spirit turned down a 10 million dollar offer for donk from an unnamed club. Spirit have not commented, but their marketing head had already said the club rejected more than five approaches for him.",
+        crowd: "Underdogs, around 2.00 against FURIA. Dust2.us says Spirit's stumbles in Stage 3 turned a possible grand final into a quarterfinal. Spirit fans point to the 3-2 head-to-head this year. FURIA fans point to November's 3-0.",
+      },
+    },
+    highlight: { kind: "youtube", src: "0n_S4ey_ENM", start: 2935, end: 2965, caption: "Spirit close out Dust2 against MOUZ to take the final playoff spot" },
+    reel: "/hype/spirit.mp4",
+  },
+};
+
+/** eventId → pickid → authored spotlight. Singapore (27): all eight quarterfinalists (PHA-5782). */
 const SPOTLIGHTS: Readonly<Record<number, Record<number, TeamSpotlight>>> = {
   26: COLOGNE_SPOTLIGHTS,
-  27: {},
+  27: SINGAPORE_SPOTLIGHTS,
 };
 
 /** The team's spotlight draft for this event, or null if none authored (→ dossier fallback). */
