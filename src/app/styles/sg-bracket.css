@@ -553,27 +553,11 @@ a.std-name:hover { color: var(--heat); }
 }
 @keyframes hype-slam { 0% { transform: scale(2.4); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
 
-.hype-reel { background: #000; }
-/* The cut is 9:16: fills a phone, letterboxed on desktop. It rolls under the
-   title card (dimmed) so there is no load gap between title and footage. */
-.hype-reel-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
-  background: #000; pointer-events: none; transition: filter .3s ease; }
-.hype-reel.is-intro .hype-reel-clip { filter: brightness(.35); }
-.hype-reel-title { position: relative; z-index: 4; display: grid; justify-items: center; gap: 8px; text-align: center;
-  animation: hype-title .65s ease both; }
-.hype-reel-title .t { font-family: var(--font-mono); font-size: 12px; letter-spacing: .3em; color: var(--c); }
+.hype-reel { background: #000; cursor: pointer; }
+.hype-reel-title { display: grid; justify-items: center; gap: 8px; margin-top: 18px; text-align: center; }
+.hype-reel-title .t { font-family: var(--font-mono); font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: var(--c); }
 .hype-reel-title .n { font-family: var(--font-display); font-weight: 900; text-transform: uppercase;
-  font-size: clamp(54px, 13vw, 140px); line-height: .85; color: #fff; }
-@keyframes hype-title {
-  0% { opacity: 0; letter-spacing: .3em; transform: scale(1.12); } 25% { opacity: 1; }
-  80% { opacity: 1; } 100% { opacity: 0; letter-spacing: 0; transform: none; }
-}
-.hype-sound {
-  position: absolute; z-index: 5; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-  min-height: 44px; padding: 0 18px; background: rgba(0, 0, 0, .55); color: var(--ink-hi);
-  border: 1px solid var(--c); border-radius: var(--r-sm); cursor: pointer;
-  font-family: var(--font-mono); font-size: 11px; letter-spacing: .18em; text-transform: uppercase;
-}
+  font-size: clamp(40px, 11vw, 110px); line-height: .85; color: #fff; text-shadow: 0 0 24px var(--c); }
 .hype-skip {
   position: absolute; z-index: 5; top: max(14px, env(safe-area-inset-top)); right: 14px;
   min-height: 44px; padding: 0 16px; background: rgba(0, 0, 0, .5); color: var(--ink-hi);
@@ -585,7 +569,7 @@ a.std-name:hover { color: var(--heat); }
 .hype-smoke i {
   position: absolute; bottom: -30%; width: 70vmax; height: 70vmax; border-radius: 50%;
   background: radial-gradient(circle, color-mix(in srgb, var(--c) 18%, #9a9a9a) 0%, rgba(120,120,120,.25) 35%, transparent 68%);
-  filter: blur(30px); opacity: 0; animation: hype-smoke 3.2s ease-out forwards;
+  filter: blur(30px); opacity: 0; animation: hype-smoke 2.6s ease-out forwards;
 }
 .hype-smoke i:nth-child(1) { left: -30%; animation-delay: 0s; }
 .hype-smoke i:nth-child(2) { left: 10%; animation-delay: .25s; }
@@ -598,21 +582,21 @@ a.std-name:hover { color: var(--heat); }
   35% { opacity: .75; }
   100% { opacity: .35; transform: translateY(-35%) scale(1.25) rotate(14deg); }
 }
-.hype-reel-logo { position: relative; z-index: 1; opacity: 0;
-  filter: drop-shadow(0 0 30px var(--c)); animation: hype-logo 3.2s ease forwards; }
+.hype-reel-logo { position: relative; z-index: 1; opacity: 0; display: grid; justify-items: center;
+  filter: drop-shadow(0 0 30px var(--c)); animation: hype-logo 2.6s ease forwards; }
 @keyframes hype-logo {
   0% { opacity: 0; transform: scale(.82); filter: blur(10px) drop-shadow(0 0 30px var(--c)); }
-  30% { opacity: 1; transform: scale(1); filter: blur(0) drop-shadow(0 0 30px var(--c)); }
-  70% { opacity: 1; transform: scale(1.06); }
+  22% { opacity: 1; transform: scale(1); filter: blur(0) drop-shadow(0 0 30px var(--c)); }
+  75% { opacity: 1; transform: scale(1.06); }
   100% { opacity: 0; transform: scale(1.1); }
 }
 .hype-reel-fade { position: absolute; inset: 0; z-index: 2; background: #000; opacity: 0;
-  animation: hype-fade 3.2s ease-in forwards; }
-@keyframes hype-fade { 0%, 60% { opacity: 0; } 100% { opacity: 1; } }
+  animation: hype-fade 2.6s ease-in forwards; }
+@keyframes hype-fade { 0%, 72% { opacity: 0; } 100% { opacity: 1; } }
 .hype-reel.is-black .hype-reel-fade { animation: none; opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sgb-champ.struck, .hype-strike-core, .hype-reel-title, .hype-smoke i { animation: none; }
+  .sgb-champ.struck, .hype-strike-core, .hype-smoke i { animation: none; }
   .hype-strike-flash, .hype-bolts { display: none; }
   .hype-smoke i { opacity: .4; }
   .hype-reel-logo { animation-duration: 2.2s; }
