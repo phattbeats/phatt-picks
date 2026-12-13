@@ -32,6 +32,8 @@ export interface StageWrappedAutoDeck {
   stageKey: string;
   eventId: number;
   sectionId: number;
+  /** The edition's content version (PHA-5862); above 1 re-opens the finished deck once. */
+  contentVersion?: number;
   /** Deck label, e.g. "Cologne Major". */
   title: string;
   slides: WrappedSlide[];
@@ -127,6 +129,7 @@ export async function prepareMajorWrappedAutoDeck(
     stageKey: majorWrappedStageKey(eventId),
     eventId,
     sectionId: gfSectionId,
+    contentVersion: edition.contentVersion,
     title: `${edition.city.charAt(0)}${edition.city.slice(1).toLowerCase()} Major`,
     slides,
   };

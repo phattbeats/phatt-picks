@@ -303,8 +303,18 @@ export const WRAPPED_SEEN_VERSION = "v1";
  * this exact stage". Keyed by event + section so each Major's each stage is its
  * own one-time popup. Pure so it can be asserted offline.
  */
-export function wrappedSeenKey(eventId: number | string, sectionId: number | string): string {
-  return `hotline:wrapped-seen:${WRAPPED_SEEN_VERSION}:${eventId}:${sectionId}`;
+export function wrappedSeenKey(
+  eventId: number | string,
+  sectionId: number | string,
+  contentVersion?: number,
+): string {
+  const base = `hotline:wrapped-seen:${WRAPPED_SEEN_VERSION}:${eventId}:${sectionId}`;
+  // PHA-5862: a deck whose CONTENT was finished after it first opened carries a
+  // content version above 1. That makes a new key, so a device that already saw
+  // the plain deck gets the finished one once. Version 1 / unset keeps the
+  // original key, so every other deck stays seen. The version is a constant in
+  // the edition, so a redeploy alone never re-opens anything.
+  return contentVersion && contentVersion > 1 ? `${base}:c${contentVersion}` : base;
 }
 
 /** A stable per-stage identity passed to the shell (event:section). */

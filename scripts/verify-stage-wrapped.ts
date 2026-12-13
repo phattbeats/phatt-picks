@@ -86,6 +86,10 @@ check("seen-key is event+section scoped", wrappedSeenKey(26, 105) !== wrappedSee
 check("seen-key differs across events", wrappedSeenKey(26, 105) !== wrappedSeenKey(27, 105));
 check("seen-key stable for same stage", wrappedSeenKey(26, 105) === wrappedSeenKey(26, 105));
 check("seen-key is versioned", wrappedSeenKey(26, 105).includes("wrapped-seen:v1"));
+// PHA-5862: a finished deck re-opens once for devices that saw the plain one.
+check("content version 1 / unset keeps the original key (nothing re-opens)", wrappedSeenKey(27, 116, 1) === wrappedSeenKey(27, 116) && wrappedSeenKey(27, 116, undefined) === wrappedSeenKey(27, 116));
+check("content version 2 is a new key (re-opens once)", wrappedSeenKey(27, 116, 2) !== wrappedSeenKey(27, 116) && wrappedSeenKey(27, 116, 2) === wrappedSeenKey(27, 116, 2));
+check("each content version is its own key", wrappedSeenKey(27, 116, 2) !== wrappedSeenKey(27, 116, 3));
 check("stageWrappedKey is event:section", stageWrappedKey(26, 105) === "26:105");
 
 console.log("\nstage-wrapped - user-control flag");

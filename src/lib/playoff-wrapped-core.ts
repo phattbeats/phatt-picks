@@ -308,6 +308,12 @@ export interface PlayoffWrappedEdition {
   /** Cut-out player portrait for a team, or null when the event has none. */
   portraitFor: (pickId: number) => string | null;
   /**
+   * Bump ONLY when players who already saw this deck should see it again, once
+   * (PHA-5862: Singapore's plain deck opened before its stories, photos and
+   * closing slides shipped). Unset → 1. Never bump for a typo fix.
+   */
+  contentVersion?: number;
+  /**
    * The -phaTT thank-you, when the edition writes its own (PHA-5862: Singapore
    * closes the year, so it thanks for the year and the Major). Omitted → the
    * original Cologne wording. `signedOut` must carry the sign-in nudge.
@@ -375,6 +381,9 @@ export const SINGAPORE_EDITION: PlayoffWrappedEdition = {
   moments: [],
   teams: [],
   portraitFor: singaporePortrait,
+  // 2 = the finished deck. The plain deck (version 1) auto-opened for some
+  // players when the Grand Final resolved; they get this one once.
+  contentVersion: 2,
   // PHA-5862 (Brandon, 2026-12-13): the deck has to thank players for the year
   // and the Major, get them excited for Hotline in 2027, and send them to
   // install the app and turn notifications on. Hotline ran both 2026 Majors

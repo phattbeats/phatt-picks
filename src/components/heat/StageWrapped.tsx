@@ -670,6 +670,8 @@ interface AnnounceProps {
   /** Event + section ids for the localStorage seen-key. */
   eventId: number | string;
   sectionId: number | string;
+  /** Deck content version for the seen-key (PHA-5862); above 1 re-opens once for devices that saw an earlier version. */
+  contentVersion?: number;
   /** Ordered slides; when omitted the placeholder deck is shown. */
   slides?: WrappedSlide[];
   /** Deck title, e.g. "Stage I". */
@@ -711,6 +713,7 @@ export function StageWrappedAnnounce({
   stageKey,
   eventId,
   sectionId,
+  contentVersion,
   slides,
   title = "Stage",
   resolved = true,
@@ -720,7 +723,7 @@ export function StageWrappedAnnounce({
 }: AnnounceProps) {
   const [open, setOpen] = useState(false);
   const deck = slides ?? buildPlaceholderSlides(title);
-  const seenKey = wrappedSeenKey(eventId, sectionId);
+  const seenKey = wrappedSeenKey(eventId, sectionId, contentVersion);
 
   // App-wide auto-open is OFF for stage recaps (#1269): popping the full-screen
   // animated takeover unprompted on login froze low-end Android. It returns ONLY
