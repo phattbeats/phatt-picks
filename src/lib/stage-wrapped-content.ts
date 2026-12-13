@@ -341,6 +341,11 @@ function stageContent(eventId: number, sectionId: number, stageName: string): Au
   };
 }
 
+/** Authored moments for a stage's deck; 0 = the plain deck (PHA-5863 readiness check). */
+export function authoredStageMomentCount(eventId: number, sectionId: number): number {
+  return AUTHORED[eventId]?.[sectionId]?.moments.length ?? 0;
+}
+
 /** True when a stage has a recap (so a caller can skip work for stages without one). */
 export function stageWrappedHasContent(eventId: number, sectionId: number): boolean {
   return stageContent(eventId, sectionId, "") !== null;

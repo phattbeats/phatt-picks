@@ -21,6 +21,7 @@
 
 import { prisma } from "@/lib/db";
 import { sendPushToPlayer } from "@/lib/notify";
+import { claimOnce } from "@/lib/push-ledger";
 import {
   DEFAULT_FIRE_WINDOW_MS,
   FANTASY_REMINDER_OFFSETS_MS,
@@ -44,20 +45,6 @@ export function fantasyPushKey(kind: "open" | "final", eventId: number, stageId:
 export function fantasyPushKey(kind: "remind", eventId: number, stageId: number, fireAtMs: number): string;
 export function fantasyPushKey(kind: string, eventId: number, stageId: number, fireAtMs?: number): string {
   return `fantasy-push:${kind}:${eventId}:${stageId}${fireAtMs != null ? `:${fireAtMs}` : ""}`;
-}
-
-/** Claim a one-shot key. True only for the first caller ever; false on any error. */
-async function claimOnce(key: string): Promise<boolean> {
-  const now = new Date();
-  try {
-    const inserted = await prisma.$executeRaw`
-      INSERT OR IGNORE INTO "SourceState" ("id", "source", "lastCallAt", "updatedAt")
-      VALUES (lower(hex(randomblob(16))), ${key}, ${now}, ${now})
-    `;
-    return inserted > 0;
-  } catch {
-    return false;
-  }
 }
 
 /** When each one-shot fantasy push of an event was claimed: key -> ms. */

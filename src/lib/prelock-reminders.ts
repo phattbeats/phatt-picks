@@ -20,7 +20,9 @@
 
 import { prisma } from "@/lib/db";
 import { sendPushToPlayer } from "@/lib/notify";
-import { buildPreLockPayload, dueReminders, isReminderRecipient, reminderFireKey } from "@/lib/notify-core";
+import { buildPreLockPayload, dueReminders, isReminderRecipient } from "@/lib/notify-core";
+import { claimOnce } from "@/lib/push-ledger";
+import { prelockPushKey } from "@/lib/push-ledger-core";
 import { parseNotifPrefs } from "@/lib/notifications-core";
 import { stageLocksFromSchedule, stageReminderOpensAtMs, type StageLock } from "@/lib/lock-schedule-core";
 import { currentEvent, getEventConfig, liveEvents, playoffSectionIdsFor, type EventConfig } from "@/lib/events-core";
@@ -103,16 +105,6 @@ function reminderTargets(now: number = Date.now()): ReminderTarget[] {
 }
 
 /**
- * Reminders already dispatched this process lifetime, keyed per
- * (event, section, fireAt). The scheduler runs every ~5 min and notify-core's
- * 15-min fire window keeps a reminder "due" across ~3 ticks; without this set a
- * user would be pinged on every tick inside the window. A process restart re-arms
- * the set — at worst one duplicate, and the notification `tag` collapses it
- * client-side. Bounded (≤ stages × offsets).
- */
-const fired = new Set<string>();
-
-/**
  * One scheduler tick: for every effectively-live event and each of its stage
  * locks, send any reminder whose fire time has arrived (and hasn't been sent
  * this lifetime) to opted-in players who haven't locked that stage yet. Iterates
@@ -139,9 +131,13 @@ export async function runPreLockReminders(now: number = Date.now()): Promise<voi
 
       // PHA-5353: nothing for a stage until the previous one is on its last day.
       if (now < opensAt(sectionId)) continue;
-      const due = dueReminders(now, lockAtMs).filter(
-        (r) => !fired.has(reminderFireKey(eventId, sectionId, r.fireAtMs)),
-      );
+      // The ~5 min tick and notify-core's 15-min fire window keep a reminder
+      // "due" across ~3 ticks; the push-ledger claim sends it once, ever, even
+      // across a restart inside the window (PHA-5858).
+      const due = [];
+      for (const r of dueReminders(now, lockAtMs)) {
+        if (await claimOnce(prelockPushKey(eventId, sectionId, r.fireAtMs))) due.push(r);
+      }
       if (due.length === 0) continue;
 
       // Opted-in players = those with at least one push subscription AND
@@ -169,10 +165,6 @@ export async function runPreLockReminders(now: number = Date.now()): Promise<voi
         sent += outcome.sent;
       }
 
-      // Mark these reminders fired even if sent === 0 (no opted-in recipients
-      // yet): the cutoff is fixed, so the same tick won't suddenly gain
-      // recipients within its window in a way that warrants re-scanning.
-      for (const r of due) fired.add(reminderFireKey(eventId, sectionId, r.fireAtMs));
       console.log(
         `[prelock] event ${eventId} section ${sectionId} (${name}): ${due.map((d) => d.label).join("+")} → ${sent} push(es)`,
       );

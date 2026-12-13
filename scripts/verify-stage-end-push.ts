@@ -159,8 +159,12 @@ console.log("\nwiring (source-level)");
     /prefsById\.get\(playerId\)\?\.stageEnd\.push/.test(sender),
   );
   check(
-    "the sender sends once per stage per process (fired set)",
-    /const fired = new Set<number>\(\)/.test(sender) && /fired\.add\(sectionId\)/.test(sender),
+    "the sender sends once per stage, ever (push-ledger claim, not an in-process set; PHA-5858)",
+    /claimOnce\(stageEndPushKey\(eventId, sectionId\)\)/.test(sender) && !/new Set</.test(sender),
+  );
+  check(
+    "a stage that finished long before its first claim is recorded, not pushed",
+    /freshEnoughToPush\(completedAt\.get\(sectionId\)/.test(sender),
   );
   check(
     "the sender only reaches players with a push subscription",

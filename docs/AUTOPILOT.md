@@ -152,6 +152,12 @@ human surface is a few registry edits, each gated by CI
 | **Spotlight odds** (`odds-unauthored`, info, optional) | The quarterfinals are seeded | Add that event's matchups to `PLAYOFF_MARKET_SLUGS_BY_EVENT[eventId]` in `spotlight-odds-core.ts`. Never re-use another event's entries: pickids collide across Majors. |
 | **Roster / world-rank refresh** (not raised; optional) | Weekly HLTV ranking | `scripts/gather-team-stats.ts`, bump `TEAM_STATS_AS_OF`. "Last 5" is already live. |
 
+**Wrapped content is not watched by the self-check yet.** The offline guard is
+`scripts/check-wrapped-readiness.ts --event <id>`: it exits 1 when a finished Swiss
+stage has no authored Stage Wrapped, or when the Major has reached the playoffs with
+an empty Major Wrapped edition. Run it at each stage end. Putting the same rule into
+the self-check is proposed in PHA-5863 and waits for Brandon.
+
 **How the alert reaches you, with no agent involved:**
 1. A log line, `[autopilot] NEEDS-HUMAN undated-stage-next section 113: …`.
 2. A web push to the **owner's** devices (`OWNER_STEAM_ID` plus a push
@@ -184,7 +190,7 @@ unless the "human" column says so.
 | Stage III lock | Locks (Valve's flag even if our time is missing) | — (playoff times committed 11-28, PHA-5276) |
 | Dec 10–13 | QF, SF and GF resolve from Valve's answer key. The bracket locks at the first QF. | Optional: author the Polymarket matchups |
 | GF result | Coins mint, Major Wrapped opens | — |
-| GF + 48h | Archived: writes freeze, drivers stop, it joins "your Majors" | Post-mortem |
+| GF + 48h | Archived: writes freeze, drivers stop, it joins "your Majors" | Post-mortem: [SINGAPORE-2026-POSTMORTEM.md](SINGAPORE-2026-POSTMORTEM.md) |
 | 12-15 23:59 | Calendar backstop for archiving, if the GF never ingests | — |
 
 ---
@@ -217,23 +223,33 @@ docker logs phatt-picks 2>&1 | grep -E '\[(autopilot|live-tick|slow-tick)\]' | t
 
 ---
 
-## 8. Known gaps (as of 2026-11-22)
+## 8. Known gaps (as of 2026-12-13, after Singapore)
 
-Tracked on the PHA-1406 epic. Each one is code, not a missing fact.
+Tracked on the PHA-1406 epic. Each one is code, not a missing fact. The
+Singapore run is written up in
+[SINGAPORE-2026-POSTMORTEM.md](SINGAPORE-2026-POSTMORTEM.md).
 
-- **Playoff rounds are still Cologne's ids.** `PLAYOFF_ROUNDS`
-  (`playoff-bracket-core.ts`), `PLAYOFF_SECTION_IDS` (`write-core.ts`) and the
-  seal unit (`pick-lock-core.ts`) are 108/109/110. For Singapore's 114/115/116
-  the bracket picker, the one-call Steam bracket upload and the single
-  playoff seal don't engage. Must land before Dec 10.
-- **Major Wrapped content is Cologne's** (`COLOGNE_PLAYOFF_MOMENTS`, the
-  "Cologne Major" title, `COLOGNE_PLAYOFF_TEAMS`), and the per-stage
-  `stage-wrapped-content.ts` entries exist only for 105–107. Singapore needs
-  its own entries, keyed by event.
+- **Pushes repeat after every deploy** (PHA-5858, open). The stage-end, recap,
+  announcement and coin-earned pushes dedupe in an in-process Set, so a restart
+  re-sends the latest one ("Stage III is done" went out three times). Until it
+  is fixed, expect one repeat per deploy during a Major.
+- **Playoff discovery has never filled a real bracket.** Singapore's playoff
+  times were hand-committed (committed games win), so the PHA-5276 crawl was a
+  no-op. The next Major is its first live run. Watch `grep playoff-discovery`
+  the week before the QFs, and keep the manual fallback ready.
 - **Playoff game-to-slot order is HLTV's.** Playoff times are discovered
   (section 3a, PHA-5276), in HLTV's QF #1..#4 order. Whether that is Valve's
   slot order can only be checked once seeding is known; only the per-slot
   time label depends on it, not the lock or the reminder.
+- **Nothing confirms a discovered stage lit up.** Discovery logs it, and only
+  on vps1. Stage III's lock and source were never checked during Singapore.
+  Read `/api/autopilot` (phase `scheduled` with a `lockAt`) the day after each
+  draw.
 - **crawl4ai runs on RAID** (`CRAWL4AI_URL` over Tailscale). If the container
   stops, every HLTV crawl fails and the bracket freezes on its last cache. On
   2026-11-22 it sat in `Created` after a recreate until it was started by hand.
+
+Fixed since the last revision: the playoff rounds and seal are event-generic
+(PHA-5275). Wrapped content is keyed by event (PHA-5275), and
+`check-wrapped-readiness.ts` now flags an empty edition or a missing stage deck.
+Before this, Singapore's empty edition went unnoticed until Grand Final day.

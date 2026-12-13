@@ -14,14 +14,32 @@
 
 import {
   ANNOUNCEMENTS,
-  activeAnnouncements,
-  latestActiveAnnouncement,
-  announcementEntries,
+  REACTIONS_END,
+  REACTIONS_LIVE_AT,
+  TEASER_START,
+  activeAnnouncements as activeShipped,
+  latestActiveAnnouncement as latestShipped,
+  announcementEntries as entriesShipped,
+  type Announcement,
 } from "../src/lib/announcements-core.ts";
 import { EVENTS } from "../src/lib/events-core.ts";
 import { derivePlayoffLocks } from "../src/lib/lock-schedule-core.ts";
 
 const CG = EVENTS[26]; // Cologne: these June windows are its bracket's
+
+// PHA-5858: the two reactions broadcasts are no longer shipped. The window
+// machinery they used still is, so it is proven here against a fixture holding
+// the two former entries.
+const FIXTURE: readonly Announcement[] = [
+  { id: "compare-surprise", icon: "📣", title: "Something's coming", body: "teaser", href: "/leaderboard/compare",
+    publishedAt: TEASER_START, expiresAt: REACTIONS_LIVE_AT },
+  { id: "reactions-live", icon: "🔥", title: "Reactions are live", body: "live", href: "/leaderboard/compare",
+    publishedAt: REACTIONS_LIVE_AT, expiresAt: REACTIONS_END },
+];
+type Ev = typeof CG;
+const activeAnnouncements = (now: number, ev: Ev) => activeShipped(now, ev, FIXTURE);
+const latestActiveAnnouncement = (now: number, ev: Ev) => latestShipped(now, ev, FIXTURE);
+const announcementEntries = (now: number, ev: Ev) => entriesShipped(now, ev, FIXTURE);
 
 let pass = 0, fail = 0;
 function check(name: string, cond: boolean) {
@@ -39,6 +57,12 @@ const BEFORE = PUB - 6 * 3_600_000;
 const AFTER = Date.parse("2026-06-23T00:00:00Z");
 
 check("shipped list is non-empty", ANNOUNCEMENTS.length >= 1);
+// PHA-5858: Brandon turned the reactions broadcasts off.
+check("no reactions broadcast is shipped",
+  ANNOUNCEMENTS.every((a) => a.id !== "compare-surprise" && a.id !== "reactions-live" && !a.publishedAt.startsWith("__")));
+check("Singapore playoffs: no shipped announcement is active (no popup, feed item or push)",
+  [Date.parse("2026-12-09T20:00:00Z"), Date.parse("2026-12-10T12:00:00Z"), Date.parse("2026-12-13T12:00:00Z")]
+    .every((t) => activeShipped(t, EVENTS[27]).length === 0 && entriesShipped(t, EVENTS[27]).length === 0 && latestShipped(t, EVENTS[27]) === null));
 // #1327: ANNOUNCEMENTS is now a template — the "reactions live" instant is a
 // placeholder resolved per-call (via reactionsLiveAt) against the active event's
 // registry config, not a module-load-bound constant. Assert well-formedness on
@@ -65,12 +89,12 @@ check("at/after lock: teaser is gone, 'reactions-live' is active",
 check("the live one reads 'Reactions are live'",
   latestActiveAnnouncement(LOCK, CG)?.title === "Reactions are live");
 check("teaser and live windows abut exactly (no gap / no overlap)", (() => {
-  const teaser = ANNOUNCEMENTS.find((a) => a.id === "compare-surprise");
-  const live = ANNOUNCEMENTS.find((a) => a.id === "reactions-live");
+  const teaser = FIXTURE.find((a) => a.id === "compare-surprise");
+  const live = FIXTURE.find((a) => a.id === "reactions-live");
   return !!teaser && !!live && teaser.expiresAt === live.publishedAt;
 })());
 check("both phases point at the Compare page",
-  ANNOUNCEMENTS.filter((a) => a.id === "compare-surprise" || a.id === "reactions-live")
+  FIXTURE.filter((a) => a.id === "compare-surprise" || a.id === "reactions-live")
     .every((a) => a.href === "/leaderboard/compare"));
 
 // announcementEntries(nowMs, event) → feed entries (read state is applied later by the API).

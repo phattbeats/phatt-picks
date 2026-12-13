@@ -6,10 +6,12 @@
  * now safe to turn the veil off and look, without spoiling it in the notice
  * itself.
  *
- * Runs on every scheduler tick (instrumentation.ts). An in-process `fired` Set
- * sends at most one stage-end push per stage per process lifetime (the same
- * pattern as recap-pushes). A process restart re-arms the set - at worst one
- * duplicate, which the notification `tag` collapses client-side.
+ * Runs on every scheduler tick (instrumentation.ts). Sent at most once per
+ * stage, ever: the push claims `stage-end-push:<event>:<section>` in the push
+ * ledger before the fan-out, so a restart or redeploy does not send it again
+ * (PHA-5858; the old in-process Set re-sent "Stage III is done" on every
+ * restart through the playoffs). A stage that finished more than
+ * PUSH_RECENCY_MS before its first claim is recorded, not pushed.
  *
  * Who gets it:
  *   - a player with a push subscription (a signed-out player has none), and
@@ -29,9 +31,8 @@ import { latestCompletedSwissSectionId } from "@/lib/stage-end-core";
 import { scoringLayoutFor } from "@/lib/layout-state";
 import { currentEventId, currentEvent } from "@/lib/events-core";
 import type { OutcomeMap } from "@/lib/scoring";
-
-/** sectionIds whose stage-end push has already fired this process lifetime. */
-const fired = new Set<number>();
+import { claimOnce } from "@/lib/push-ledger";
+import { freshEnoughToPush, stageEndPushKey } from "@/lib/push-ledger-core";
 
 export async function runStageEndPushes(now: number = Date.now()): Promise<void> {
   const eventId = currentEventId(now);
@@ -39,18 +40,21 @@ export async function runStageEndPushes(now: number = Date.now()): Promise<void>
 
   const outcomes = await prisma.stageOutcome.findMany({
     where: { eventId },
-    select: { sectionId: true, groupId: true, slotIndex: true, winnerPickId: true },
+    select: { sectionId: true, groupId: true, slotIndex: true, winnerPickId: true, resolvedAt: true },
   });
 
   const outcomeMap: OutcomeMap = {};
+  const completedAt = new Map<number, number>();
   for (const o of outcomes) {
+    completedAt.set(o.sectionId, Math.max(completedAt.get(o.sectionId) ?? 0, o.resolvedAt.getTime()));
     (outcomeMap[o.sectionId] ??= {});
     (outcomeMap[o.sectionId][o.groupId] ??= {});
     outcomeMap[o.sectionId][o.groupId][o.slotIndex] = o.winnerPickId;
   }
 
   const sectionId = latestCompletedSwissSectionId(layout, outcomeMap);
-  if (sectionId == null || fired.has(sectionId)) return;
+  if (sectionId == null) return;
+  if (!(await claimOnce(stageEndPushKey(eventId, sectionId)))) return;
 
   const event = currentEvent(now);
   const stageName =
@@ -58,15 +62,15 @@ export async function runStageEndPushes(now: number = Date.now()): Promise<void>
     layout.sections.find((s) => s.sectionid === sectionId)?.name.split(" | ")[0] ??
     "Stage";
 
+  if (!freshEnoughToPush(completedAt.get(sectionId) ?? null, now)) {
+    console.log(`[stage-end-push] section ${sectionId} (${stageName}): finished too long ago, recorded without a push`);
+    return;
+  }
+
   const subbed = await prisma.pushSubscription.findMany({
     select: { playerId: true },
     distinct: ["playerId"],
   });
-
-  // Mark fired before the fan-out so a DB error on one player doesn't re-fire
-  // the whole batch on the next tick.
-  fired.add(sectionId);
-
   if (subbed.length === 0) return;
 
   const playerPrefs = await prisma.player.findMany({
