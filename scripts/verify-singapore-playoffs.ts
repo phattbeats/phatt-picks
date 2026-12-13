@@ -14,7 +14,7 @@
  *
  * Run: node --experimental-strip-types --import ./register-ts-resolve.mjs scripts/verify-singapore-playoffs.ts
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Layout, Section } from "../src/lib/layout.ts";
@@ -96,13 +96,42 @@ check("Singapore has its own Wrapped edition", edition?.city === "SINGAPORE" && 
 const facts = derivePlayoffStorylines(bracket, { nameOf: (id) => `Team ${id}`, edition: edition! });
 facts.fieldPickIds = [...field];
 const deck = buildPlayoffWrappedDeck(facts, null, { resolveTeamLogo: (id) => ({ tiers: [], name: `Team ${id}` }), majorLogoSrc: "/x.png" }, edition!);
-const text = JSON.stringify(deck);
+// The year-end thank-you names Cologne on purpose (PHA-5862: "two Majors,
+// Cologne to Singapore"); every other slide must still be free of Cologne's deck.
+const text = JSON.stringify(deck.filter((s) => s.id !== "po-thanks"));
 check("the deck builds", deck.length > 0 && deck.some((s) => s.id === "po-champion"));
 check("champion slide is Singapore's", deck.find((s) => s.id === "po-champion")?.eyebrow === "CHAMPION OF SINGAPORE");
 check("no Cologne copy, venue or photos", !/Cologne|Cathedral|LANXESS|\/wrapped\/major-/.test(text), text.match(/Cologne|Cathedral|LANXESS|\/wrapped\/major-/)?.[0]);
 check("no Cologne moments", !deck.some((s) => /^po-m-/.test(s.id)));
 check("every seeded team gets a card", QF.flat().every((p) => deck.some((s) => s.id === `po-team-${p}`)));
 check("Cologne's deck is unchanged", JSON.stringify(buildPlayoffWrappedDeck(facts, null, {})).includes("CHAMPION OF COLOGNE"));
+
+console.log("\n[4b] the year-end close: thanks, 2027, install + notifications (PHA-5862)");
+const ids = deck.map((s) => s.id);
+const mine = buildPlayoffWrappedDeck(facts, { bracketHits: 4, bracketResolved: 7, championPickId: 106 }, { resolveTeamLogo: (id) => ({ tiers: [], name: `Team ${id}` }) }, edition!);
+const thanks = deck.find((s) => s.id === "po-thanks"), myThanks = mine.find((s) => s.id === "po-thanks");
+check("thank-you covers the year and the Major", /year/i.test(thanks?.headline ?? "") && /Major/.test(thanks?.body ?? "") && /2026/.test(thanks?.body ?? ""));
+check("thank-you is signed -phaTT", /phaTT/.test(thanks?.eyebrow ?? "") && /phaTT/.test(thanks?.body ?? ""));
+check("signed-out thank-you nudges sign-in, signed-in does not", /sign in/i.test(thanks?.body ?? "") && !/sign in/i.test(myThanks?.body ?? ""));
+const next = deck.find((s) => s.id === "po-next-year");
+check("2027 slide is there and says 2027", next?.figure === "2027" && /next year/i.test(next?.headline ?? "") && /Hotline/.test(next?.figureCaption ?? ""));
+check("2027 slide names no host city or date (nothing unconfirmed)", !/Buenos Aires|May|June|Jun /i.test(JSON.stringify(next)));
+const install = deck.find((s) => s.id === "po-install");
+check("install slide links the install guide", install?.cta?.href === "/pwa");
+check("install slide links the alerts settings", install?.secondaryCta?.href === "/settings#alerts" && /notification/i.test(install?.secondaryCta?.label ?? ""));
+check("install slide body asks for notifications", /notifications/i.test(install?.body ?? ""));
+check("install QR file ships and encodes a real page", (() => {
+  const src = install?.qr?.src ?? "";
+  return /^\/wrapped\/.+\.svg$/.test(src) && existsSync(join(ROOT, "public", src)) && /hotline\.phatt\.vip\/pwa/.test(install?.qr?.caption ?? "");
+})());
+check("install and 2027 slides wait for the viewer", !next?.autoAdvanceMs && !install?.autoAdvanceMs);
+check("order: thanks → 2027 → install → stinger → coin", (() => {
+  const i = (id: string) => ids.indexOf(id);
+  return i("po-thanks") >= 0 && i("po-thanks") < i("po-next-year") && i("po-next-year") < i("po-install") && i("po-install") < i("po-stinger") && i("po-stinger") < i("po-coin") && i("po-coin") === ids.length - 1;
+})());
+check("the product is Hotline everywhere, never phatt-picks", !/phatt[- ]picks/i.test(JSON.stringify(deck)));
+const cologne = buildPlayoffWrappedDeck(facts, null, {});
+check("Cologne's deck gains none of these slides", !cologne.some((s) => s.id === "po-next-year" || s.id === "po-install") && cologne.find((s) => s.id === "po-thanks")?.headline === "Thank you for being here.");
 
 console.log("\n[5] spotlights are Singapore's, not Cologne's");
 // PHA-5782: Singapore's eight are authored; FURIA (85) exists at both Majors,

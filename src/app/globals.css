@@ -890,12 +890,27 @@ main.shell.with-nav-action { padding-bottom: calc(152px + env(safe-area-inset-bo
   color: var(--void); background: var(--ink-hi); border: 1px solid transparent;
 }
 .sw-cta:hover { background: #fff; color: var(--void); }
+/* PHA-5862: the quieter second link under a CTA, and the install QR tile. The
+   tile stays white with its own quiet zone so a phone camera can read it off
+   the dark deck. */
+.sw-cta.ghost {
+  display: flex; width: fit-content; min-height: 44px; margin-top: 10px;
+  color: var(--ink-hi); background: transparent; border-color: var(--hair);
+}
+.sw-cta.ghost:hover { background: transparent; color: var(--ink-hi); border-color: var(--ink-mid); }
+.sw-qr { margin: 16px auto 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.sw-qr img { width: 132px; height: 132px; display: block; background: #fff; border-radius: var(--r-sm); }
+.sw-qr figcaption {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-mid);
+}
 
 /* #1276: shave the tallest elements on small/short phones so a typical slide
    fits the viewport without scrolling the stage. */
 @media (max-width: 559px) {
   .sw-stage { padding: 14px 6px; }
   .sw-photo { height: 132px; margin-bottom: 12px; }
+  .sw-qr { margin-top: 12px; }
+  .sw-qr img { width: 104px; height: 104px; }
   .sw-figure { font-size: clamp(46px, 16vw, 72px); margin-bottom: 6px; }
   .sw-figcap { margin-bottom: 12px; }
   .sw-eyebrow { margin-bottom: 12px; }

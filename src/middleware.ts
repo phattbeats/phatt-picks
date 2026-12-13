@@ -62,8 +62,10 @@ function noStore(res: NextResponse): NextResponse {
 }
 
 // Prefixes that do NOT require a session. `/login` covers the splash and both
-// sign-in surfaces; `/join` covers invite landings.
-const PUBLIC_PREFIXES = ["/login", "/join"];
+// sign-in surfaces; `/join` covers invite landings; `/pwa` is the static install
+// guide the Wrapped QR points a phone at (PHA-5862) — a scan must land on the
+// install steps, not the splash, and the page shows nothing personal.
+const PUBLIC_PREFIXES = ["/login", "/join", "/pwa"];
 
 function bounceToSplash(req: NextRequest, clearCookie: boolean): NextResponse {
   const url = req.nextUrl.clone();

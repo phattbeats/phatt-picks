@@ -307,6 +307,27 @@ export interface PlayoffWrappedEdition {
   teams: readonly PlayoffTeamTribute[];
   /** Cut-out player portrait for a team, or null when the event has none. */
   portraitFor: (pickId: number) => string | null;
+  /**
+   * The -phaTT thank-you, when the edition writes its own (PHA-5862: Singapore
+   * closes the year, so it thanks for the year and the Major). Omitted → the
+   * original Cologne wording. `signedOut` must carry the sign-in nudge.
+   */
+  thanks?: { headline: string; signedIn: string; signedOut: string };
+  /** "Next year" hype beat after the thank-you (PHA-5862). Omitted → no slide. */
+  nextYear?: { eyebrow: string; headline: string; figure: string; figureCaption: string; body: string };
+  /**
+   * Install-the-app + turn-on-notifications beat (PHA-5862): the QR for someone
+   * watching on a desktop, a link for someone already on their phone, and the
+   * alerts settings one tap away. Omitted → no slide.
+   */
+  install?: {
+    eyebrow: string;
+    headline: string;
+    body: string;
+    qr: { src: string; alt: string; caption: string };
+    cta: { href: string; label: string };
+    notifyCta: { href: string; label: string };
+  };
 }
 
 /** The original IEM Cologne 2026 deck. */
@@ -354,6 +375,36 @@ export const SINGAPORE_EDITION: PlayoffWrappedEdition = {
   moments: [],
   teams: [],
   portraitFor: singaporePortrait,
+  // PHA-5862 (Brandon, 2026-12-13): the deck has to thank players for the year
+  // and the Major, get them excited for Hotline in 2027, and send them to
+  // install the app and turn notifications on. Hotline ran both 2026 Majors
+  // (Cologne, event 26; Singapore, event 27), so "two Majors" is the app's year.
+  thanks: {
+    headline: "Thank you for a great year.",
+    signedIn:
+      "Two Majors, Cologne to Singapore. Every pick you made, every reaction you dropped, every late night watching strangers from across the world play the game we all love: thank you. Counter-Strike puts the whole planet in one room, and you spent 2026 in it with us. From all of us at phaTT: we love this game, and we love you. ♥",
+    signedOut:
+      "Two Majors, Cologne to Singapore. Every pick, every reaction, every 3am refresh to catch a clutch from the other side of the world: that's what made 2026. Counter-Strike puts the whole planet in one room, and you were in it. Sign in next time and we'll keep your card. From all of us at phaTT: thank you. We love this game, and we love this community. ♥",
+  },
+  nextYear: {
+    eyebrow: "HOTLINE · 2027",
+    headline: "Next year gets louder.",
+    figure: "2027",
+    figureCaption: "the Majors come back around, and so does Hotline",
+    body: "New Majors, new brackets, new Cinderellas nobody saw coming. Your picks, the live board, your coins and the next Wrapped will all be here when the first match goes live. This year was the warm-up.",
+  },
+  install: {
+    eyebrow: "STAY ON THE LINE",
+    headline: "Put Hotline in your pocket.",
+    body: "Install the app and turn on notifications, and you hear it first: before picks lock, when your results land, when your coin is minted. On iPhone, alerts only work from the installed app.",
+    qr: {
+      src: "/wrapped/qr-hotline-install.svg",
+      alt: "QR code for the Hotline install guide at hotline.phatt.vip/pwa",
+      caption: "Scan on your phone · hotline.phatt.vip/pwa",
+    },
+    cta: { href: "/pwa", label: "Install Hotline →" },
+    notifyCta: { href: "/settings#alerts", label: "Turn on notifications →" },
+  },
 };
 
 const EDITIONS: Readonly<Record<number, PlayoffWrappedEdition>> = {
@@ -699,13 +750,44 @@ export function buildPlayoffWrappedDeck(
     id: "po-thanks",
     kind: "outro",
     eyebrow: "FROM -phaTT",
-    headline: "Thank you for being here.",
-    body: !personal
+    headline: ed.thanks?.headline ?? "Thank you for being here.",
+    body: ed.thanks
+      ? (personal ? ed.thanks.signedIn : ed.thanks.signedOut)
+      : !personal
       ? "Every pick, every reaction, every 3am refresh to catch a clutch from the other side of the world — that's what makes this. Counter-Strike puts the whole planet in one room, and you were in it. Sign in next time and we'll keep your card. From all of us at phaTT: thank you. We love this game, and we love this community. ♥"
       : "Every pick you made, every reaction you dropped, every late night you spent watching strangers from across the world play the game we all love — thank you. Counter-Strike puts the whole planet in one room, and you spent this Major in it with us. From all of us at phaTT: we love this game, and we love you. ♥",
     photo: ed.photos.thanks,
     stageBadge: { numeral: "♥", label: "FROM", sub: "phaTT" },
   });
+
+  // PHA-5862 — what's next, then how to stay in the loop. Both sit between the
+  // thank-you and the stinger so the deck still ends "will return" → coin. They
+  // wait for the viewer (no auto-advance): one is a pitch, the other has a QR to
+  // scan and two links to tap.
+  if (ed.nextYear) {
+    slides.push({
+      id: "po-next-year",
+      kind: "moment",
+      eyebrow: ed.nextYear.eyebrow,
+      headline: ed.nextYear.headline,
+      figure: ed.nextYear.figure,
+      figureCaption: ed.nextYear.figureCaption,
+      body: ed.nextYear.body,
+      brandLogo: { src: "/brand/lockup-on-dark.png", alt: "Hotline" },
+    });
+  }
+  if (ed.install) {
+    slides.push({
+      id: "po-install",
+      kind: "moment",
+      eyebrow: ed.install.eyebrow,
+      headline: ed.install.headline,
+      body: ed.install.body,
+      qr: ed.install.qr,
+      cta: ed.install.cta,
+      secondaryCta: ed.install.notifyCta,
+    });
+  }
 
   // Closer, part 2 — the post-credits stinger (Brandon: "a cheeky see you at the
   // next one hint sort of like a marvel movie 'will return' type shit"). The

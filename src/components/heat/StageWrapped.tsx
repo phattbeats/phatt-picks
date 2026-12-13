@@ -590,9 +590,21 @@ function SlideCard({ slide }: { slide: WrappedSlide }) {
         </div>
       )}
       {slide.body && <p className="sw-body">{slide.body}</p>}
+      {slide.qr && (
+        <figure className="sw-qr">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={slide.qr.src} alt={slide.qr.alt} width={132} height={132} />
+          {slide.qr.caption && <figcaption>{slide.qr.caption}</figcaption>}
+        </figure>
+      )}
       {slide.cta && (
         <a className="sw-cta" href={slide.cta.href}>
           {slide.cta.label}
+        </a>
+      )}
+      {slide.secondaryCta && (
+        <a className="sw-cta ghost" href={slide.secondaryCta.href}>
+          {slide.secondaryCta.label}
         </a>
       )}
     </div>

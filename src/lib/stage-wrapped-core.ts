@@ -114,6 +114,14 @@ export interface WrappedSlide {
    * e.g. "See your coin" → /profile). Navigating away naturally closes the deck.
    */
   cta?: { href: string; label: string };
+  /** A second, quieter link under `cta` (PHA-5862, e.g. "Turn on notifications" → /settings#alerts). */
+  secondaryCta?: { href: string; label: string };
+  /**
+   * A scannable QR tile (PHA-5862, the install slide): someone watching the deck
+   * on a desktop points a phone at it. `src` is a static dark-on-white image with
+   * its own quiet zone; `caption` prints the same address so it is never QR-only.
+   */
+  qr?: { src: string; alt: string; caption?: string };
   /**
    * Per-slide auto-advance, in ms. Falsy / omitted => this slide waits for the
    * user. The shell clamps to a sane floor so a stray `1` can't strobe.
