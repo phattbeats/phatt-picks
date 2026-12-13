@@ -71,8 +71,8 @@ export interface CaseSlot {
  * Tier finishes (PHA-5865, premium museum): bronze is antiqued (verdigris in
  * the recesses, satin high points), silver is brushed (fine linear grain,
  * anisotropic highlights), gold is a mirror strike (near-zero roughness under
- * a clear coat), diamond is holographic (a diffraction rainbow in the field
- * under a thin-film iridescent coat).
+ * a clear coat), diamond is holographic (a straight-line diffraction foil in the
+ * field under a thin-film iridescent coat; no swirl, per Brandon).
  */
 type Finish = {
   metal: [number, number, number];
@@ -96,7 +96,7 @@ type Finish = {
 const TIERS: Record<CoinTier, Finish> = {
   diamond: {
     metal: [0.86, 0.89, 0.93], frost: 0.8, enamel: [0.01, 0.05, 0.17], patina: 0.2,
-    polishR: 0.04, frostR: 0.16, verdigris: 0, brush: 0, holo: 0.55, edgeR: 0.1,
+    polishR: 0.04, frostR: 0.16, verdigris: 0, brush: 0, holo: 0.3, edgeR: 0.1,
     physical: { iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [180, 820], envMapIntensity: 1.45 },
   },
   gold: {
@@ -506,13 +506,11 @@ function surfaceTextures(read: HTMLCanvasElement, tier: CoinTier) {
     let mg = t.metal[1];
     let mb = t.metal[2];
     if (t.holo > 0 && metalW > 0.05) {
-      // Holographic foil: concentric diffraction bands swept by angle, mixed
-      // into the frosted field more than the polished relief.
-      const u = px / w - 0.5;
-      const v = py / h - 0.5;
-      const ang = Math.atan2(v, u) / (2 * Math.PI) + 0.5;
-      const rad = Math.hypot(u, v);
-      const [hr, hg, hb] = rainbow((ang * 2 + rad * 7) % 1);
+      // Holographic foil: straight parallel diffraction lines on one
+      // diagonal (a linear grating, no swirl), mixed into the frosted field
+      // more than the polished relief. The thin-film coat does the shimmer.
+      const d = (px / w + py / h) * 0.5;
+      const [hr, hg, hb] = rainbow((d * 1.6) % 1);
       const amt = t.holo * (0.35 * polish + frosted);
       mr = mr * (1 - amt) + hr * amt;
       mg = mg * (1 - amt) + hg * amt;

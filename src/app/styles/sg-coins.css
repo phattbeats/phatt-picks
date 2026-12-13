@@ -160,14 +160,13 @@
 .cc-finish.silver { background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.06) 0 1px, rgba(0,0,0,0.05) 1px 2px), linear-gradient(135deg, rgba(255,255,255,0) 38%, rgba(255,255,255,0.55) 50%, rgba(255,255,255,0) 62%); }
 .cc-finish.gold { mix-blend-mode: screen; opacity: 0.55; background-image: linear-gradient(135deg, rgba(255,240,200,0) 42%, rgba(255,246,220,0.85) 50%, rgba(255,240,200,0) 58%); }
 .cc-finish.diamond {
-  mix-blend-mode: color-dodge; opacity: 0.42;
-  background-image: conic-gradient(from 0deg, #ff5f9e, #ffd45f, #6bff9a, #5fd8ff, #9a6bff, #ff5f9e);
-  background-size: 100% 100%; background-position: 0 0;
-  -webkit-mask: radial-gradient(circle, #000 0 66%, transparent 67% 81%, #000 82%);
-          mask: radial-gradient(circle, #000 0 66%, transparent 67% 81%, #000 82%);
-  animation: holo-turn 9s linear infinite;
+  /* straight prismatic band that slides across the face, no swirl */
+  mix-blend-mode: color-dodge; opacity: 0.4;
+  background-image: linear-gradient(115deg, rgba(255,255,255,0) 30%, #ff8fb8 40%, #ffe08a 45%, #8affb8 50%, #8adcff 55%, #b79aff 60%, rgba(255,255,255,0) 70%);
+  background-size: 300% 300%; background-position: 100% 100%;
+  animation: holo-sweep 6s ease-in-out infinite alternate;
 }
-@keyframes holo-turn { to { transform: rotate(360deg); } }
+@keyframes holo-sweep { to { background-position: 0% 0%; } }
 
 @media (max-width: 600px) {
   .cc-case { display: grid; width: 100%; justify-self: stretch; }
