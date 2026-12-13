@@ -231,3 +231,4 @@ name. Flags in `public/flags/` are [flag-icons](https://github.com/lipis/flag-ic
 | 153-22471.webp | xiELO (PVISION) | [HLTV profile](https://www.hltv.org/player/22471/xielo) |
 | 153-23685.webp | zweih (PVISION) | [HLTV profile](https://www.hltv.org/player/23685/zweih) |
 <!-- players:end -->
+| sg-champion.jpg | energy | FURIA lift the PGL Major Singapore 2026 trophy under confetti (homeChampion; same file as public/wrapped/sg-champion.jpg) | theMAKKU · https://www.hltv.org/gallery/view/289659 |

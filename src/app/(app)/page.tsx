@@ -668,8 +668,8 @@ function ConcludedHero({
   return (
     <section className="bleed tall hm-hero">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={PHOTOS.homeChampion} alt="" />
-      <span className="credit">Photo · {PHOTO_CREDIT}</span>
+      <img src={PHOTOS.homeChampion} alt="FURIA lift the trophy under confetti at the PGL Major Singapore 2026" />
+      <span className="credit">Photo · PGL Major Singapore 2026 · HLTV</span>
       <div className="in">
         <div className="hm-hero-main">
           <span className="eyebrow rise hm-eyebrow">

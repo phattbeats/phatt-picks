@@ -12,7 +12,7 @@ const p = (name: string) => `/photos/${name}.webp`;
 /** Fixed slots: the surface a shot belongs to. */
 export const PHOTOS = {
   homeHero: p("arena-gold"),
-  homeChampion: p("energy-trophy-lift"),
+  homeChampion: p("sg-champion"),
   splash: p("arena-red"),
   localSignIn: p("crowd-sign"),
   picksHeader: p("arena-red-smoke"),
