@@ -38,6 +38,9 @@ export interface Announcement {
  * registry (#1327: resolved per call via `currentEvent`, never cached at module
  * load). PHA-5275: no Cologne fallback — an event whose bracket isn't scheduled
  * yet simply has no reactions broadcast.
+ *
+ * PHA-5858: both broadcasts are switched off (see ANNOUNCEMENTS). The window
+ * machinery stays so either can be restored by adding its entry back.
  */
 const TEASER_LEAD_MS = 12 * 3_600_000;
 
@@ -57,9 +60,9 @@ function reactionsWindow(event: EventConfig): Record<string, string> | null {
 }
 
 /** Placeholders swapped for the active event's reactions window at read time (see below). */
-const TEASER_START = "__TEASER_START__";
-const REACTIONS_LIVE_AT = "__REACTIONS_LIVE_AT__";
-const REACTIONS_END = "__REACTIONS_END__";
+export const TEASER_START = "__TEASER_START__";
+export const REACTIONS_LIVE_AT = "__REACTIONS_LIVE_AT__";
+export const REACTIONS_END = "__REACTIONS_END__";
 
 /**
  * The live broadcast list. Keep it short — these are deliberate, app-wide pings.
@@ -74,31 +77,23 @@ export const ANNOUNCEMENTS: readonly Announcement[] = [
     publishedAt: "2026-11-03T13:45:00Z",
     expiresAt: "2026-11-27T00:00:00Z",
   },
-  {
-    id: "compare-surprise",
-    icon: "📣",
-    title: "Something's coming",
-    body: "Check the Compare page once the playoff matches go live — there's a surprise.",
-    href: "/leaderboard/compare",
-    publishedAt: TEASER_START,
-    expiresAt: REACTIONS_LIVE_AT, // teaser ends exactly when reactions unlock
-  },
-  {
-    id: "reactions-live",
-    icon: "🔥",
-    title: "Reactions are live",
-    body: "Drop your take on everyone's playoff picks — open the Compare page and react.",
-    href: "/leaderboard/compare",
-    publishedAt: REACTIONS_LIVE_AT, // unlocks the moment the bracket locks
-    expiresAt: REACTIONS_END,
-  },
+  // PHA-5858: the two Bleachers reactions broadcasts ("Something's coming"
+  // teaser, id compare-surprise, and "Reactions are live", id reactions-live)
+  // are off at Brandon's request: no popup, feed item or push. Reactions and the
+  // per-pick "Someone's in your bleachers" notice are unaffected. To bring one
+  // back, add an entry using the placeholders, e.g. publishedAt:
+  // REACTIONS_LIVE_AT, expiresAt: REACTIONS_END, href "/leaderboard/compare".
 ];
 
 /** Announcements currently within their publish→expiry window, newest first. */
-export function activeAnnouncements(nowMs: number, event: EventConfig = currentEvent(nowMs)): Announcement[] {
+export function activeAnnouncements(
+  nowMs: number,
+  event: EventConfig = currentEvent(nowMs),
+  list: readonly Announcement[] = ANNOUNCEMENTS,
+): Announcement[] {
   const window = reactionsWindow(event) ?? {};
   const resolve = (v: string) => (v.startsWith("__") ? window[v] ?? "" : v);
-  return ANNOUNCEMENTS.map((a) => ({
+  return list.map((a) => ({
     ...a,
     publishedAt: resolve(a.publishedAt),
     expiresAt: resolve(a.expiresAt),
@@ -110,8 +105,12 @@ export function activeAnnouncements(nowMs: number, event: EventConfig = currentE
 }
 
 /** The single most-recent active announcement (drives the one-time popup). */
-export function latestActiveAnnouncement(nowMs: number, event: EventConfig = currentEvent(nowMs)): Announcement | null {
-  return activeAnnouncements(nowMs, event)[0] ?? null;
+export function latestActiveAnnouncement(
+  nowMs: number,
+  event: EventConfig = currentEvent(nowMs),
+  list: readonly Announcement[] = ANNOUNCEMENTS,
+): Announcement | null {
+  return activeAnnouncements(nowMs, event, list)[0] ?? null;
 }
 
 /** Active announcements as universal-feed entries (no read state — the API
@@ -119,8 +118,9 @@ export function latestActiveAnnouncement(nowMs: number, event: EventConfig = cur
 export function announcementEntries(
   nowMs: number,
   event: EventConfig = currentEvent(nowMs),
+  list: readonly Announcement[] = ANNOUNCEMENTS,
 ): Omit<import("./notifications-core").NotifEntry, "isNew" | "readAt">[] {
-  return activeAnnouncements(nowMs, event).map((a) => {
+  return activeAnnouncements(nowMs, event, list).map((a) => {
     const atMs = Date.parse(a.publishedAt);
     return {
       id: `announce:${a.id}`,

@@ -1,11 +1,12 @@
 /**
  * announcement-pushes — one-shot push per new broadcast announcement (#1239).
  *
- * Compares currently-active announcements against an in-process `fired` Set
- * keyed by announcement id. Each newly-active announcement triggers a fan-out
- * to players with `announce.push` enabled. Fires at most once per announcement
- * per process lifetime — a restart re-arms the set; at worst one duplicate,
- * which the notification `tag` collapses client-side.
+ * Each currently-active announcement claims `announce-push:<id>` in the push
+ * ledger; only the first claim ever fans out, to players with `announce.push`
+ * enabled. A restart or redeploy cannot re-send it (PHA-5858; the old in-process
+ * Set re-pushed "Reactions are live" on every restart). An announcement first
+ * claimed more than PUSH_RECENCY_MS after it was published is recorded, not
+ * pushed.
  */
 
 import { prisma } from "@/lib/db";
@@ -13,23 +14,25 @@ import { sendPushToPlayer } from "@/lib/notify";
 import { buildAnnouncementPayload } from "@/lib/notify-core";
 import { parseNotifPrefs } from "@/lib/notifications-core";
 import { activeAnnouncements } from "@/lib/announcements-core";
-
-/** Announcement ids pushed this process lifetime. */
-const fired = new Set<string>();
+import { claimOnce } from "@/lib/push-ledger";
+import { announcementPushKey, freshEnoughToPush } from "@/lib/push-ledger-core";
 
 export async function runAnnouncementPushes(now: number = Date.now()): Promise<void> {
-  const pending = activeAnnouncements(now).filter((a) => !fired.has(a.id));
+  const pending = [];
+  for (const a of activeAnnouncements(now)) {
+    if (!(await claimOnce(announcementPushKey(a.id)))) continue;
+    if (!freshEnoughToPush(Date.parse(a.publishedAt), now)) {
+      console.log(`[announce-push] "${a.id}": published too long ago, recorded without a push`);
+      continue;
+    }
+    pending.push(a);
+  }
   if (pending.length === 0) return;
 
   const subbed = await prisma.pushSubscription.findMany({
     select: { playerId: true },
     distinct: ["playerId"],
   });
-
-  // Mark all fired before the fan-out so DB errors on individual players don't
-  // cause re-delivery on the next tick.
-  for (const a of pending) fired.add(a.id);
-
   if (subbed.length === 0) return;
 
   const playerPrefs = await prisma.player.findMany({

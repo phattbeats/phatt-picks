@@ -273,11 +273,16 @@ GF also holds the old team, park the GF first (on the other SF's winner) and unw
 Not automated yet. The planner does not know the bracket feed topology.
 
 ### A push goes out again after every deploy (PHA-5858)
-- **Cause:** the stage-end, recap, announcement and coin-earned push drivers dedupe with an
-  in-process `fired` Set. A restart empties it, the latest completed stage is still the same
-  one, and the push is sent again. In Singapore, "Stage III is done" went out three times.
-- **Rule:** a push that must fire once needs a **durable** claim (the fantasy pushes' `claimOnce`),
-  never module state. Until PHA-5858 lands, expect one repeat per deploy during a Major.
+- **Cause:** the stage-end, recap, announcement, coin-earned and pre-lock push drivers deduped
+  with an in-process `fired` Set. A restart emptied it, the latest completed stage was still the
+  same one, and the push was sent again. In Singapore, "Stage III is done" went out on each of
+  three Hotline restarts (Dec 11 15:58Z, Dec 11 18:14Z, Dec 13 07:19Z).
+- **Fixed (PHA-5858):** every scheduled one-shot push claims a row in the push ledger
+  (`src/lib/push-ledger.ts`, `claimOnce`, SourceState keys like `stage-end-push:27:113`) before
+  it fans out, and a moment first seen more than 2 days late is recorded without a push.
+- **Rule:** a push that must fire once needs a **durable** claim, never module state.
+  `scripts/verify-push-ledger.ts` fails if a sender grows a `fired` Set again. To prove a change
+  end to end, run `scripts/e2e-pushes.ts` twice (= a restart) against a copy of the DB.
 
 ### Stage discovery moved a stage that had already locked (PHA-5276)
 - **Cause:** the overlay re-read "earliest timed match" from HLTV after the stage started, so as
