@@ -207,10 +207,15 @@ Run their verifiers: `verify-regions.ts`, `verify-team-stats.ts`, `verify-m6-log
 
 > **Mostly automatic now (PHA-1406).** Results, layout seeding, cache warming
 > after a deploy and the dossier/odds/news refresh all run on in-process timers.
-> The only per-stage human step left is committing a stage's time and HLTV page
-> once they publish, and the autopilot self-check pushes the owner when that is
-> due. [AUTOPILOT.md](AUTOPILOT.md) is the full map. The steps below are what to
-> check if something looks wrong.
+> Stage times and HLTV pages are discovered too: Swiss stages from their HLTV
+> pages (PHA-5358, ran live for Singapore's Stages II and III) and playoff game
+> times from the hub's match list (PHA-5276). Playoff discovery has not run a
+> real fill yet, because Singapore's times were hand-committed. Committing a stage's time
+> by hand is now the fallback, and the autopilot self-check pushes the owner
+> when it is due. What stays manual per stage: confirming a discovered stage lit
+> up (read `/api/autopilot` the day after each draw), the deploy OK, and the
+> Wrapped content (Phase 5). [AUTOPILOT.md](AUTOPILOT.md) is the full map. The
+> steps below are what to check if something looks wrong.
 
 Once live, each stage start is a small recurring routine:
 
@@ -224,12 +229,67 @@ Once live, each stage start is a small recurring routine:
    fixture roster can drift from Valve's live bracket. Trust the live field; do **not** patch the
    fixture seeds. Full mechanism + the #1109 (Swiss) / #1273 (playoff) history in
    `docs/GOTCHAS.md` → "Playoff (and off-roster Swiss) winners never turn green".
-2. **Add the stage's HLTV URL** to `sectionSources` in the event registry entry (`events-core.ts`) if not already mapped.
+2. **Check the stage's HLTV page was discovered** (`sectionSources` via the stage-discovery overlay; `grep stage-discovery` in the logs). Add it to the registry entry (`events-core.ts`) by hand only if discovery hasn't found it once HLTV lists timed matchups.
 3. **Caches warm themselves** after a deploy (first tick 30s after boot). `GET /api/standings/refresh`
    and `GET /api/team-stats/refresh` remain for an immediate manual warm.
 4. **Re-gather team stats** only for **roster/world-rank** moves (`TEAM_STATS_AS_OF` bump);
    the Last-5 results auto-refresh live, so you rarely need this mid-stage.
 5. **Verify the match window** covers the stage dates so the crawl actually fires.
+
+---
+
+## Phase 5 — Wrapped content, gathered as the Major runs (PHA-5863)
+
+Singapore's Major Wrapped reached the Grand Final empty, and no Stage Wrapped
+deck was authored, so the whole thing was written on GF day (PHA-5862). The rule
+now: **each stage's story is written the day the stage ends**, while the
+galleries, clips and talking points are fresh. The champion, run and upset
+slides of the Major Wrapped derive themselves from the bracket
+(`playoff-wrapped-derive.ts`). Everything else is authored.
+
+| When | What | Where | Owner | Deadline |
+|---|---|---|---|---|
+| Before Stage I | Edition shell: city, venue, `majorPhrase`, stinger; the event brand mark | `playoff-wrapped-core.ts` (new `<EVENT>_EDITION` + `EDITIONS`), `event-brand.ts` | agent | go-live (first lock − 7d) |
+| Before Stage I | Photo source and licence for the event (organiser gallery or press kit), written down | the Wrapped content issue | Brandon decides, agent researches | go-live |
+| Each Swiss stage end | Derived storylines → 4–5 authored moments + intro, photos picked | `AUTHORED[eventId][sectionId]` in `stage-wrapped-content.ts` | agent drafts, Brandon approves | within 24h of the stage's last match |
+| Last Swiss stage end | Edition `moments`, `photos` (cover, nations, cinderella, thanks), `teams` (one tribute per QF team) | the edition in `playoff-wrapped-core.ts` | agent drafts, Brandon approves | before the first QF |
+| Grand Final day | Champion photo; check the derived champion/run/upset slides on prod | edition `photos.champion` | agent | GF + 2h |
+| GF + 48h | Archive check; write the post-mortem | `docs/<MAJOR>-POSTMORTEM.md` | agent | archive |
+
+**Tools.**
+- The story file: `scripts/story-file.ts --event <id>` crawls each Swiss
+  stage's HLTV page through crawl4ai. It prints Markdown with the derived
+  beats (biggest seed-gap upset, 3-0s, 0-3s, favourites out, the Cinderella)
+  and an authoring checklist per stage. Paste it into the Wrapped content
+  issue the day each stage ends.
+- The guard: `scripts/check-wrapped-readiness.ts --event <id>` exits 1 when
+  a finished stage has no deck, or the playoffs have arrived with an empty
+  edition. Run it at each stage end and before every deploy during a Major.
+- Rules are pinned by `verify-wrapped-readiness.ts` and `verify-swiss-storylines.ts`.
+
+---
+
+## The next Major
+
+Reported as **Buenos Aires, 31 May – 20 Jun 2027**, organised by FiReSPORTS.
+The organiser announced the Major in January 2026; the dates come from esports
+press (esportsinsider.com, dotesports.com, cs.money), and the venue differs
+between sources. As of 2026-12-13 we found no publication from Valve itself. Not in the registry, on purpose: an
+`EVENTS` entry is keyed by Valve's event id, which only exists once Valve
+publishes the tournament layout. Seed it then (Phase 1), with the stage dates
+the organiser publishes. Never seed estimates. A second 2027 Major in Shanghai is
+reported, and its dates differ between sources.
+
+**The 2027 season plan is not approved.** Brandon is weighing a season format
+(follow a team, fantasy per event, Pick'Em at the Major only; draft "HOTLINE
+2027 season plan" on PHA-4943). If it lands, it plugs in here:
+- *Pick'Em at the Major only:* no change to this runbook. It is what a
+  registry entry already is.
+- *Fantasy per event:* `FANTASY_EVENTS` in `fantasy-core.ts` is keyed by Major
+  today (see Fantasy below). Non-Major events need their own entry shape and
+  an HLTV hub id, with no Valve layout.
+- *Follow a team:* reads `TEAM_SOURCES` / HLTV team profiles, not the registry.
+  It would be a new seam with its own row in the checklist below.
 
 ---
 
@@ -259,6 +319,13 @@ Once live, each stage start is a small recurring routine:
 [ ] read docs/AUTOPILOT.md      → what runs itself once live, and what /api/autopilot will ask for
 [ ] public/coins/<slug>-*.png  → 4 coin front faces (shared backs reused) (Phase 3)
 [ ] public/coins/3d/<slug>-*   → inspector maps for the 4 fronts (build-inspect-maps.py) (Phase 3)
+[ ] <EVENT>_EDITION + EDITIONS  → Major Wrapped edition shell (city, venue, stinger) in
+                                  playoff-wrapped-core.ts; photos/moments/teams by the first QF (Phase 5)
+[ ] AUTHORED[eventId]          → stage-wrapped-content.ts entry for the event; each Swiss stage's
+                                  deck within 24h of the stage ending (Phase 5)
+[ ] event-brand.ts             → the Major's mark + organiser channels (Phase 3)
+[ ] swiss-sim-seeds.ts         → Valve's pre-event VRS snapshot for the event (seeding, odds)
+[ ] check-wrapped-readiness.ts → run at each stage end; exit 0 before the Grand Final (Phase 5)
 [ ] run every scripts/verify-*.ts that touches the above
 [ ] deploy → warm /api/standings/refresh inside a match window
 ```

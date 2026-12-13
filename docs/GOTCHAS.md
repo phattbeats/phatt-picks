@@ -272,6 +272,33 @@ real downstream pick (SF 288 → 12). Re-read after every write and stop at the 
 GF also holds the old team, park the GF first (on the other SF's winner) and unwind top-down.
 Not automated yet. The planner does not know the bracket feed topology.
 
+### A push goes out again after every deploy (PHA-5858)
+- **Cause:** the stage-end, recap, announcement and coin-earned push drivers dedupe with an
+  in-process `fired` Set. A restart empties it, the latest completed stage is still the same
+  one, and the push is sent again. In Singapore, "Stage III is done" went out three times.
+- **Rule:** a push that must fire once needs a **durable** claim (the fantasy pushes' `claimOnce`),
+  never module state. Until PHA-5858 lands, expect one repeat per deploy during a Major.
+
+### Stage discovery moved a stage that had already locked (PHA-5276)
+- **Cause:** the overlay re-read "earliest timed match" from HLTV after the stage started, so as
+  the openers finished the stored first match crept to 04:05Z, then 05:00Z, and fantasy stopped
+  counting the 04:00Z openers.
+- **Rule:** a fact that has passed is frozen (`nextFirstMatchAt`). Anything derived from a live
+  page must stop updating once the moment it describes is in the past.
+
+### HLTV's "day start" is not the first match
+- **Cause:** HLTV's event page shows a day marker (Singapore: 11:00Z) that isn't a match time.
+  It was committed as the Stage I and II locks, but the real first matches were 04:00Z (12:00 SGT).
+- **Rule:** a lock is the start time of a match with **both teams named**, from the match
+  list. Stage discovery does this. Never commit the event-day header.
+
+### The `#n` beside a team on an HLTV stage page is world rank, not Valve's seed
+- **Cause:** HLTV's Swiss table prints each team's world rank at crawl time. Valve seeds from
+  its VRS snapshot (`swiss-sim-seeds.ts`). The two differ by several places.
+- **Rule:** derived "upset" and "favourite" storylines (`swiss-storylines-core.ts`) are
+  measured on HLTV's rank and say so. Use the VRS seed when copy claims "seed" in Valve's
+  sense.
+
 ### Playoff (and off-roster Swiss) winners never turn green — the seed-swap / off-roster rejection class
 This is the single most-repeated outcome bug in this repo: a match clearly finished, the
 source clearly has the winner, but the bracket/leaderboard never scores it. It bit Swiss as

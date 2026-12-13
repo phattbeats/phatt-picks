@@ -1,6 +1,6 @@
 # Pre-major checklist
 
-Everything to capture **before** a new CS major goes live on `pickems.phatt.vip`,
+Everything to capture **before** a new CS major goes live on `hotline.phatt.vip`,
 plus the per-stage refresh routine that keeps team stats current **during** the
 event. Written for IEM Cologne 2026; reusable for the next major by swapping the
 ids and dates called out below.
@@ -144,7 +144,36 @@ frozen snapshot is what renders until the first live crawl lands.
       `SwissStandingsCache`); warm with `GET /api/team-stats/refresh` +
       `GET /api/standings/refresh` during a match window.
 
+## 6. Wrapped content plan (PHA-5863)
+
+Singapore's Wrapped was written on Grand Final day because nobody planned it
+(see [SINGAPORE-2026-POSTMORTEM.md](SINGAPORE-2026-POSTMORTEM.md)). Before go-live:
+
+- [ ] Open the Major's Wrapped content issue now, not at the GF. Use the Phase 5
+      table in [NEXT-MAJOR.md](NEXT-MAJOR.md) for its owners and deadlines.
+- [ ] Find the photo source and licence (organiser gallery or press kit) and
+      write them in that issue. Brandon decides on rights before any photo ships.
+- [ ] Commit the edition shell (`<EVENT>_EDITION` in `playoff-wrapped-core.ts`:
+      city, venue, `majorPhrase`, stinger) and an empty `AUTHORED[eventId]` in
+      `stage-wrapped-content.ts`, so the readiness check knows the event.
+- [ ] `scripts/check-wrapped-readiness.ts --event <id>` exits 0 (nothing is due
+      yet). It turns red the day a Swiss stage ends unauthored.
+
 ---
+
+### Quick id reference — PGL Major Singapore 2026
+
+Valve event **27**. All times UTC. Locks are the real first matches.
+
+| Stage | HLTV event | Section | Window (UTC) | First match / lock |
+|---|---|---|---|---|
+| Stage I (Swiss) | 9303 (`/events/9303/pgl-major-singapore-2026-stage-1`) | 111 | Nov 24–27 | 2026-11-24 04:00Z (committed) |
+| Stage II (Swiss) | 9304 (`/events/9304/pgl-major-singapore-2026-stage-2`) | 112 | Nov 28 – Dec 1 | 2026-11-28 04:00Z (discovered; committed fallback 11:00Z was HLTV's day marker) |
+| Stage III (Swiss) | hub 8302 (`/events/8302/pgl-major-singapore-2026`, no sub-event) | 113 | discovered | 2026-12-02 04:00Z (PHA-5756; discovered, not committed) |
+| Playoffs (QF/SF/GF) | hub 8302 match list (`/events/8302/matches`) | 114/115/116 | Dec 10–13 | QF 12-10 09:00Z, 12:00Z; 12-11 09:00Z, 12:00Z · SF 12-12 09:00Z, 12:00Z · GF 12-13 10:00Z (committed `SINGAPORE_PLAYOFF_SCHEDULE`) |
+
+The 3rd-place decider (12-13 06:30Z) has no Pick'Em slot. Pre-event seeding:
+Valve VRS 2 Nov 2026 (`swiss-sim-seeds.ts`). Fantasy hub: 8302.
 
 ### Quick id reference — IEM Cologne 2026
 
