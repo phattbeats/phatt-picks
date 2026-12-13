@@ -129,7 +129,7 @@ export interface NotifStamp {
 export interface NotifEntry {
   /** stable id (dedup + React key + per-entry read key), e.g.
    *  "reaction:108:276:0" / "stage:107" / "recap:106" /
-   *  "announce:compare-surprise". */
+   *  "announce:teams-locked-singapore". */
   id: string;
   kind: NotifKind;
   icon: string;

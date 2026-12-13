@@ -7,10 +7,10 @@
  * immediately), or the dates.end backstop — see coinMintAtMs. On the first
  * tick after that instant we ping everyone who took part.
  *
- * Dedup is an in-process `fired` Set keyed by eventId (same pattern as
- * recap/announce pushes); a restart re-arms it, so a RECENCY GUARD bounds the
- * blast radius — we only ping for an event archived within the last 7 days, and
- * the notification `tag` (coin:<eventId>) collapses any duplicate client-side.
+ * Dedup is the push ledger: the first tick after the mint claims
+ * `coin-push:<eventId>` and only that claim fans out, so a restart or redeploy
+ * cannot ping again (PHA-5858). A RECENCY GUARD still skips the push (claim
+ * recorded) for an event first seen more than 7 days after it minted.
  *
  * Tier-agnostic push (buildCoinPayload) so we don't score the whole field in the
  * push path; the in-app feed entry and the shelf carry the actual tier.
@@ -25,25 +25,18 @@ import { buildCoinPayload } from "@/lib/notify-core";
 import { parseNotifPrefs } from "@/lib/notifications-core";
 import { EVENTS, getEventConfig } from "@/lib/events-core";
 import { coinMintAtMs } from "@/lib/event-freeze";
+import { claimOnce } from "@/lib/push-ledger";
+import { coinPushKey, freshEnoughToPush } from "@/lib/push-ledger-core";
 
-/** Only ping for a Major archived within this window (bounds restart re-pings). */
+/** Only ping for a Major minted within this window of the first claim. */
 const RECENCY_MS = 7 * 24 * 60 * 60_000;
-
-/** eventIds whose coin push has already fired this process lifetime. */
-const fired = new Set<number>();
 
 export async function runCoinEarnedPushes(now: number = Date.now()): Promise<void> {
   for (const eventId of Object.keys(EVENTS).map(Number)) {
-    if (fired.has(eventId)) continue;
-
     const archivedAtMs = await coinMintAtMs(eventId, now);
     if (archivedAtMs === null) continue; // still live/upcoming
-    if (now - archivedAtMs > RECENCY_MS) {
-      // Archived too long ago to ping now (e.g. fresh process, old Major) — mark
-      // fired so we don't re-check it every tick.
-      fired.add(eventId);
-      continue;
-    }
+    if (!(await claimOnce(coinPushKey(eventId)))) continue;
+    if (!freshEnoughToPush(archivedAtMs, now, RECENCY_MS)) continue; // old Major: recorded, no ping
 
     // Everyone who took part in this Major (≥1 real, non-cleared pick).
     const participants = await prisma.pick.findMany({
@@ -52,9 +45,6 @@ export async function runCoinEarnedPushes(now: number = Date.now()): Promise<voi
       distinct: ["playerId"],
     });
 
-    // Mark fired before fan-out so a mid-batch DB error doesn't re-ping everyone
-    // next tick.
-    fired.add(eventId);
     if (participants.length === 0) continue;
 
     const ids = participants.map((p) => p.playerId);
