@@ -164,6 +164,8 @@ export interface PlayoffMoment {
   figureCaption?: string;
   /** Team pickids whose logos illustrate the beat (0–3). */
   logoPickIds?: number[];
+  /** Grand Final beats sit AFTER the champion + run slides so they never spoil the crowning (PHA-5862). */
+  afterChampion?: boolean;
   /** The dank photo for this beat (cathedral / arena / a player moment). */
   photo?: WrappedPhoto;
   /** A looping highlight clip for the beat (#1274 — the magixx 1v4). When
@@ -364,7 +366,150 @@ function singaporePortrait(pickId: number): string | null {
   return best?.photo ?? null;
 }
 
-/** PGL Major Singapore 2026. No curated photos/moments/tributes yet — nothing Cologne's leaks in. */
+
+/* ------------------------------------------------------------------------- *
+ * PGL Major Singapore 2026 — the authored deck (PHA-5862).
+ *
+ * Every line below is sourced; the per-claim URLs live in
+ * docs/SINGAPORE-WRAPPED-SOURCES.md (HLTV, Liquipedia, Dust2.us, DFRAG,
+ * GosuGamers). Nothing here is invented: where a source was thin the claim was
+ * softened or dropped. Grand Final beats are `afterChampion` so the deck crowns
+ * FURIA before it talks about FalleN's wait or the MVP.
+ * ------------------------------------------------------------------------- */
+export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
+  {
+    id: "sg-m-flyquest",
+    eyebrow: "THE HOME REGION",
+    headline: "FlyQuest went 3-0 and nobody saw it coming.",
+    figure: "3-0",
+    figureCaption: "FlyQuest, unbeaten through Stage 1",
+    body: "The first Major in Southeast Asia opened with the Australians going through Stage 1 without a loss. jks won a 1v4 on Dust2 to keep it alive. For four days, the region had a Cinderella.",
+    logoPickIds: [132],
+  },
+  {
+    id: "sg-m-giants-fall",
+    eyebrow: "GONE BY DAY THREE",
+    headline: "s1mple and FaZe were out before Stage 1 ended.",
+    figure: "0-3",
+    figureCaption: "GOSH, winless in Stage 1",
+    body: "s1mple's Major lasted three matches. FaZe followed at 1-3, their worst Major finish since Rio 2022. Thirty-two walked in, and some big names walked straight back out.",
+    logoPickIds: [150, 61],
+  },
+  {
+    id: "sg-m-dust2-streak",
+    eyebrow: "RECORD BOOK",
+    headline: "100 Thieves set the Dust2 record. FlyQuest ended it.",
+    figure: "22",
+    figureCaption: "Dust2 wins in a row, a new record",
+    body: "100 Thieves pushed the longest Dust2 winning streak on record to 22 maps in Singapore. FlyQuest snapped it in the Stage 2 decider, 13-10. 100 Thieves won the series anyway and sent the Australians home.",
+    logoPickIds: [78, 132],
+  },
+  {
+    id: "sg-m-mongolz",
+    eyebrow: "ASIA'S LAST STAND",
+    headline: "One round from Stage 3. Then double overtime.",
+    figure: "19-17",
+    figureCaption: "NAVI over The MongolZ, Nuke, Stage 2 decider",
+    body: "The MongolZ won the first map and had series point on Nuke. NAVI forced overtime, won it in the second one, then took the decider to end the last Asian run at the first Major in Southeast Asia. The team that survived that night played the Grand Final.",
+    logoPickIds: [12, 122],
+  },
+  {
+    id: "sg-m-falcons-out",
+    eyebrow: "THE CROWN SLIPS",
+    headline: "The reigning champions won one series.",
+    figure: "1-3",
+    figureCaption: "Falcons, out in Stage 3",
+    body: "Six months after lifting the trophy in Cologne, Falcons lost to The One, were swept by NiP, and went out to Aurora. Singapore was always going to crown someone new.",
+    logoPickIds: [139, 134],
+  },
+  {
+    id: "sg-m-nip-3ot",
+    eyebrow: "CINDERELLA FROM STAGE ONE",
+    headline: "Three stages. Triple overtime. NiP made the bracket.",
+    figure: "22-18",
+    figureCaption: "NiP over Legacy, Mirage, Stage 3 decider",
+    body: "No other team in Singapore cleared all three Swiss stages. NiP did it the hard way: lost the first map, took the second, and won the last four rounds of a 40-round Mirage. Their first Major playoff since 2022.",
+    logoPickIds: [1, 126],
+    // The self-hosted NiP cut that already ships for the playoff storylines
+    // (PHA-5782): the four straight rounds in triple overtime. Muted loop.
+    video: {
+      src: "/hype/nip.mp4",
+      alt: "NiP win four straight rounds in triple overtime against Legacy, PGL Major Singapore 2026 Stage 3",
+      credit: "NiP vs Legacy · PGL Major Singapore 2026",
+    },
+  },
+  {
+    id: "sg-m-g2-curse",
+    eyebrow: "THE CURSE IS DEAD",
+    headline: "G2 had lost to Spirit seven times in a row.",
+    figure: "7 → 0",
+    figureCaption: "Nuke 16-14, Ancient 13-11, and a playoff ticket",
+    body: "G2 beat Vitality on day one of Stage 3, then finally got past the opponent that had owned them all year. They finished the Major in third.",
+    logoPickIds: [59, 81],
+  },
+  {
+    id: "sg-m-the-one-vitality",
+    eyebrow: "BRACKET BUSTER",
+    headline: "The One sent the favorite home in two maps.",
+    figure: "2-0",
+    figureCaption: "The One over Vitality, Cache 13-11, Inferno 13-7",
+    body: "A roster that spent much of the year without an organisation walked into the quarterfinal against Vitality and never gave a map away. They ended it with a last-second retake on Inferno.",
+    logoPickIds: [149, 89],
+  },
+  {
+    id: "sg-m-1v5",
+    eyebrow: "HISTORIC MOMENT",
+    headline: "Two 1v5 clutches in one playoff bracket.",
+    figure: "1v5 ×2",
+    figureCaption: "stavn on Anubis, b1t on Cache",
+    body: "stavn won a round alone against all five of G2 in the quarterfinal. Three days later b1t did it in the Grand Final, taking three and running the clock until the bomb went off. By HLTV's count, Major playoffs had not seen one since 2015. Both of them lost the series.",
+    logoPickIds: [1, 12],
+  },
+  {
+    id: "sg-m-fallen",
+    afterChampion: true,
+    eyebrow: "THE PROFESSOR",
+    headline: "FalleN waited 3,808 days for his third Major.",
+    figure: "3,808",
+    figureCaption: "days since ESL One Cologne 2016, a record gap",
+    body: "He had planned to retire after Singapore, then put it off. Two weeks later he lifted the trophy. \"It's my third Major. And what I learned is that it's about the people.\"",
+    logoPickIds: [85],
+  },
+  {
+    id: "sg-m-molodoy",
+    afterChampion: true,
+    eyebrow: "MOST VALUABLE PLAYER",
+    headline: "molodoy played the final at a 1.52.",
+    figure: "1.44",
+    figureCaption: "event rating, third-highest of any Major MVP",
+    body: "He opened the final with a Glock triple and finished it 77-40. Only donk and s1mple have rated higher as Major MVPs. \"My first dream was to win this Major. Now I need to find a new dream.\"",
+    logoPickIds: [85],
+  },
+  {
+    id: "sg-m-navi-road",
+    afterChampion: true,
+    eyebrow: "THE LONG ROAD",
+    headline: "NAVI came from Stage 2 and fell one series short.",
+    figure: "5th",
+    figureCaption: "Major final NAVI have lost",
+    body: "Two 2-2 deciders, a double overtime escape, then clean sweeps of FUT and G2. makazze closed Inferno with an ace to keep the final alive. FURIA were too much.",
+    logoPickIds: [12, 85],
+  },
+] as const;
+
+/** The eight that made the Singapore Indoor Stadium, in finishing order. */
+export const SINGAPORE_PLAYOFF_TEAMS: readonly PlayoffTeamTribute[] = [
+  { pickId: 85, tag: "THE LONG TERM ARRIVED", blurb: "Six series, six wins, and a first Major for the organisation after losing the Cologne final. FalleN lifts it 3,808 days after his last one, with molodoy the MVP." },
+  { pickId: 12, tag: "THE LONG ROAD", blurb: "Started in Stage 2, survived two 2-2 deciders including a 19-17 double overtime Nuke, then beat FUT and G2 without dropping a map. Nobody travelled further to reach the final." },
+  { pickId: 59, tag: "THE CURSE BREAKERS", blurb: "Beat Vitality, ended a seven-series losing streak to Spirit, and reached the semifinal. Then they won the third-place match over The One to finish on the podium." },
+  { pickId: 149, tag: "THE GIANT KILLERS", blurb: "Without an organisation for much of the year, they beat Aurora, Falcons and MOUZ, then Vitality 2-0 in the quarterfinal. Only FURIA had an answer for them." },
+  { pickId: 81, tag: "LAST ONES IN", blurb: "Took the final playoff spot from a map down, then led FURIA 1-0 and forced overtime on Dust2 before it slipped away." },
+  { pickId: 89, tag: "THE FAVORITE FALLS", blurb: "The favourites lost to G2 on day one of Stage 3, recovered to 3-1, and then went out 0-2 to The One in the quarterfinal." },
+  { pickId: 1, tag: "CINDERELLA FROM STAGE ONE", blurb: "The only team to clear all three Swiss stages, sealed 22-18 in triple overtime, for a first Major playoff since 2022. They went out to G2, but not before stavn won a 1v5 on the arena stage." },
+  { pickId: 145, tag: "UNBEATEN UNTIL THE STAGE", blurb: "Six series and six wins through two Swiss stages, beating MOUZ, G2 and Spirit on the way. Then they met NAVI and lost two close maps, 10-13 and 11-13." },
+] as const;
+
+/** PGL Major Singapore 2026 — its own authored deck; nothing of Cologne's leaks in. */
 export const SINGAPORE_EDITION: PlayoffWrappedEdition = {
   eventId: 27,
   city: "SINGAPORE",
@@ -374,12 +519,14 @@ export const SINGAPORE_EDITION: PlayoffWrappedEdition = {
   liveHeadline: "Thirty-two walked in. Singapore is loud.",
   nationsHeadline: "Thirty-two came. Eight made the bracket.",
   nationsBody:
-    "Eight teams walked out of three Swiss gauntlets, from every corner of the world, into one bracket at the Singapore Indoor Stadium. One server, the planet watching the same rounds at once. This is what Counter-Strike does.",
+    "Brazil and Ukraine, France and Sweden, Russia and Türkiye: eight teams walked out of three Swiss gauntlets, from every corner of the world, into one bracket at the Singapore Indoor Stadium. One server, the planet watching the same rounds at once. This is what Counter-Strike does.",
+  // The organiser (FiReSPORTS) confirmed Buenos Aires in January 2026 and HLTV
+  // carried the dates on 2026-12-13, so the stinger names it (PHA-5862 gate).
   stingerBody:
-    "The next Major is already on the horizon. New bracket, new Cinderellas, new history — same game, same world. See you there. 🌏",
+    "Next stop: Buenos Aires. The FiReMAJOR starts May 31, 2027, with the Grand Final on June 20. New bracket, new Cinderellas, new history. Same game, same world. See you there. 🌎",
   photos: {},
-  moments: [],
-  teams: [],
+  moments: SINGAPORE_PLAYOFF_MOMENTS,
+  teams: SINGAPORE_PLAYOFF_TEAMS,
   portraitFor: singaporePortrait,
   // 2 = the finished deck. The plain deck (version 1) auto-opened for some
   // players when the Grand Final resolved; they get this one once.
@@ -567,7 +714,7 @@ export function buildPlayoffWrappedDeck(
   });
 
   // 2 — Authored historic beats (already happened, photo-led).
-  for (const m of facts.moments ?? []) {
+  const pushMoment = (m: PlayoffMoment) =>
     slides.push({
       id: m.id,
       kind: "moment",
@@ -582,7 +729,9 @@ export function buildPlayoffWrappedDeck(
       portrait: m.portrait,
       autoAdvanceMs: AUTO_MS,
     });
-  }
+  // Grand Final beats wait until after the crowning (only when there is one).
+  const lateMoments = decided ? (facts.moments ?? []).filter((m) => m.afterChampion) : [];
+  for (const m of facts.moments ?? []) if (!lateMoments.includes(m)) pushMoment(m);
 
   // 3 — The champion (only once the Grand Final is decided).
   if (decided) {
@@ -629,12 +778,14 @@ export function buildPlayoffWrappedDeck(
       eyebrow: "THE RUN",
       headline: `${championName}'s road to the trophy`,
       figure: `${path.length}-0`,
-      figureCaption: "series dropped on the way to the title",
+      figureCaption: "in bracket series on the way to the title",
       body: legs,
       teamLogos: logoRow(...path.map((l) => l.beatPickId)),
       autoAdvanceMs: AUTO_MS,
     });
   }
+
+  for (const m of lateMoments) pushMoment(m);
 
   // 4 — The bracket-buster (only when authored/derived).
   if (facts.bracketBuster) {
