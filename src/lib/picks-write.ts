@@ -37,6 +37,7 @@ import {
   partitionBySteamState,
   planStageWrites,
   runWritePlan,
+  countBracketConflicts,
   playoffSectionIdsForEvent,
   type SpareTeam,
   WriteShapeError,
@@ -63,6 +64,8 @@ export interface WriteResult {
   degraded?: boolean; // attempted, documented failure → kept local (rule #7)
   escalate?: boolean; // unexpected failure → surface & block (rule #8)
   conflict?: boolean; // a write would put a team Steam still holds in another slot (PHA-5647)
+  bracketConflict?: boolean; // Valve 412: an older Steam bracket blocks dependent picks (PHA-5798)
+  rejected?: number; // picks Valve rejected with 412
   status?: number; // Valve HTTP status when a call failed
   error?: string;
 }
@@ -201,6 +204,22 @@ async function uploadAndReconcile(
       conflict: true,
       ...(firstFailure ? { status: firstFailure.status } : {}),
       error: `swap conflict: ${conflict}${firstFailure ? ` (earlier write failed: ${firstFailure.error})` : ""}`,
+    };
+  }
+
+  // PHA-5798: 412 = the bracket on Steam contradicts these picks (e.g. Steam
+  // still advances the old QF winner into the SF). Steam is reachable; report
+  // the exact condition and never re-send — runbook: docs/GOTCHAS.md.
+  const rejected = countBracketConflicts(outcomes);
+  if (rejected > 0) {
+    return {
+      ok: false,
+      synced,
+      degraded: true,
+      bracketConflict: true,
+      rejected,
+      status: 412,
+      error: `bracket conflict: Valve rejected ${rejected} pick(s) with 412`,
     };
   }
 

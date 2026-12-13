@@ -15,7 +15,7 @@ import { parseSafeJson } from "./bigint";
 import type { PredictionsEnvelope } from "./predictions";
 import type { ItemsEnvelope } from "./items";
 import type { LayoutEnvelope } from "./layout";
-import { buildUploadBody, type UploadPick } from "./write-core";
+import { buildUploadBody, RETRYABLE_UPLOAD_STATUSES, type UploadPick } from "./write-core";
 
 const BASE = "https://api.steampowered.com/ICSGOTournaments_730";
 
@@ -223,7 +223,7 @@ const RETRY_DELAY_MS = 3500;
  * conditions, not a problem with our request, so a backoff-and-retry is the
  * right move rather than failing the pick outright.
  */
-const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+const RETRYABLE_STATUSES = RETRYABLE_UPLOAD_STATUSES;
 
 /** How many times to re-attempt a single transient-failed pick. */
 const MAX_RETRIES = 2;

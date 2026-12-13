@@ -250,6 +250,25 @@ export class WriteShapeError extends Error {
   }
 }
 
+/**
+ * Statuses worth an in-call retry: transient server/rate conditions (#853).
+ * 412 is deliberately absent — a bracket precondition does not change by
+ * waiting, so re-sending it is a blind repeat (PHA-5798).
+ */
+export const RETRYABLE_UPLOAD_STATUSES: ReadonlySet<number> = new Set([429, 500, 502, 503, 504]);
+
+/** Valve's answer when a playoff pick contradicts the bracket Steam already holds. */
+export const BRACKET_CONFLICT_STATUS = 412;
+
+/** Real (non-park) picks Valve rejected with 412 in a finished write plan. */
+export function countBracketConflicts(
+  outcomes: ReadonlyArray<StepOutcome<UploadOutcome>>,
+): number {
+  return outcomes.filter(
+    (o) => o.sent && !o.step.park && !o.result.ok && o.result.status === BRACKET_CONFLICT_STATUS,
+  ).length;
+}
+
 export type FailureDisposition = "degrade" | "escalate";
 
 /**
