@@ -36,6 +36,8 @@ interface ScoredField {
   pickCountById: Record<string, number>;
   /** Display name per player (engraved on their coin). */
   nameById: Record<string, string>;
+  /** Final Pick'Em score per player (engraved on their coin, PHA-5865). */
+  scoreById: Record<string, number>;
 }
 
 /** The layout fixture that describes a given event, or null if not loadable. */
@@ -88,7 +90,7 @@ async function scoreField(eventId: number, viewerId?: string | null): Promise<Sc
   const ranked = [...playerIds].sort(
     (a, b) => scoreById[b] - scoreById[a] || (nameById[a] ?? "").localeCompare(nameById[b] ?? ""),
   );
-  return { scored: layout != null, ranked, pickCountById, nameById };
+  return { scored: layout != null, ranked, pickCountById, nameById, scoreById };
 }
 
 /** Newest Major first by start date (registry `dates.start`), slug as a tiebreak. */
@@ -114,6 +116,7 @@ function coinInputAt(
     fieldSize: field.ranked.length,
     earnedAtMs: mintedAtMs,
     holder: field.nameById[playerId] ?? null,
+    score: field.scoreById[playerId] ?? null,
   };
 }
 

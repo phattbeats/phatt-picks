@@ -15,7 +15,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { coinArtSrc, coinBackSrc, coinMapPrefixes, finishLabel, type ChallengeCoin } from "@/lib/challenge-coin-core";
+import { coinArtSrc, coinBackSrc, coinEngraving, coinMapPrefixes, coinSerial, finishLabel, type ChallengeCoin } from "@/lib/challenge-coin-core";
 import type { CaseSlot, CoinScene } from "./coin-scene";
 
 /** The case the coin is lifted out of: its row of four slots, and which one this coin is in. */
@@ -48,6 +48,9 @@ export function CoinInspector({
   const lastTap = useRef(0);
   const holder = coin.holder?.trim() || null;
   const finishLine = finishLabel(coin.finish, coin.fieldSize);
+  // The reverse's struck line: final score and serial (PHA-5865).
+  const engraved = coinEngraving(coin)?.line ?? finishLine;
+  const serial = coinSerial(coin.finish, coin.fieldSize);
   const shortName = coin.name.replace(/\s+CS2 Major Championship$/i, "");
   const plateSub = [coin.tier, finishLine].filter(Boolean).join(" · ");
   const caseKey = JSON.stringify(caseView ?? { slots: [{ plate: { title: shortName, sub: plateSub } }], index: 0 });
@@ -73,7 +76,7 @@ export function CoinInspector({
           canvas: canvasRef.current,
           tier: coin.tier,
           reducedMotion: reduced,
-          inscription: holder ? { name: holder, line: finishLine } : null,
+          inscription: holder ? { name: holder, line: engraved } : null,
           intro: JSON.parse(caseKey) as CaseView,
           ...coinMapPrefixes(coin.slug, coin.tier),
         });
@@ -91,7 +94,7 @@ export function CoinInspector({
       scene?.dispose();
       sceneRef.current = null;
     };
-  }, [coin.slug, coin.tier, holder, finishLine, caseKey]);
+  }, [coin.slug, coin.tier, holder, engraved, caseKey]);
 
   useEffect(() => {
     sceneRef.current?.resize(px);
@@ -168,7 +171,7 @@ export function CoinInspector({
         <button className="coin-inspect-close" onClick={onClose} aria-label="Close">×</button>
 
         {mode === "css" ? (
-          <CssCoin coin={coin} holder={holder} line={finishLine} />
+          <CssCoin coin={coin} holder={holder} line={engraved} />
         ) : (
           <div className="coin-inspect-gl" style={{ width: px, height: px }}>
             <canvas
@@ -190,8 +193,10 @@ export function CoinInspector({
           {coin.finish != null && (
             <span className="coin-inspect-finish">
               Finished {coin.finish} of {coin.fieldSize}
+              {coin.score != null && <> · {coin.score} pts</>}
             </span>
           )}
+          {serial && <span className="coin-inspect-finish">{serial}</span>}
           {mode === "webgl" ? (
             <>
               <div className="coin-inspect-tools">
@@ -356,11 +361,14 @@ export function InspectableCoin({
   size = 112,
   delay = 0,
   caseView = null,
+  finish = false,
 }: {
   coin: ChallengeCoin;
   size?: number;
   delay?: number;
   caseView?: CaseView | null;
+  /** Lay the tier's light pass over the face (museum case, PHA-5865). */
+  finish?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -377,6 +385,7 @@ export function InspectableCoin({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={coinArtSrc(coin.slug, coin.tier)} alt={`${coin.name} challenge coin (${coin.tier})`} width={size} height={size} />
+          {finish && <span className={`cc-finish ${coin.tier}`} aria-hidden="true" />}
         </span>
       </button>
       {open && <CoinInspector coin={coin} caseView={caseView} onClose={() => setOpen(false)} />}

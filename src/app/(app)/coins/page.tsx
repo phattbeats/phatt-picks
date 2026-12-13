@@ -135,7 +135,7 @@ function PendingMajor({ roll }: { roll: MajorCoinRoll }) {
       </div>
       <div className="ch-pending">
         <CoinCase slots={1}>
-          <CoinSlot title={short} />
+          <CoinSlot title={short} sub="Strikes at the Grand Final" engraved="Minting" />
         </CoinCase>
         <p>
           Make at least one pick and your {short} coin is struck the moment its Grand Final ends.{" "}
