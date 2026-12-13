@@ -66,7 +66,9 @@ export interface AutopilotFinding {
     | "no-source-before-reveal"
     | "valve-closed-early"
     | "valve-still-open"
-    | "odds-unauthored";
+    | "odds-unauthored"
+    | "wrapped-stage-unauthored"
+    | "wrapped-edition-empty";
   sectionId: number;
   message: string;
 }
@@ -222,6 +224,16 @@ export function autopilotFindings(input: {
   const rank: Record<FindingLevel, number> = { "needs-human": 0, warn: 1, info: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level]);
 }
+
+/**
+ * Wrapped readiness (PHA-5863, wrapped-readiness-core.ts) rides the same
+ * findings list. It is `info` for now: shown at GET /api/autopilot, never
+ * logged or pushed. Raising it to "warn" makes the self-check push the owner
+ * (once, then every 12h) when a Swiss stage ends with no authored Stage Wrapped
+ * or the playoffs arrive with an empty Major Wrapped edition. That is a live
+ * behaviour change and waits for Brandon's yes.
+ */
+export const WRAPPED_FINDING_LEVEL: FindingLevel = "info";
 
 /**
  * Re-alert policy: a finding alerts when first seen and again every

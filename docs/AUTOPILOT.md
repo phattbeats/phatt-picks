@@ -150,13 +150,15 @@ human surface is a few registry edits, each gated by CI
 | **Dated stage with no HLTV page** (`no-source-before-reveal`, needs-human) | Within 24h of lock with no `sectionSources[id]` | Add the HLTV stage URL. If HLTV makes no sub-event, use the hub page (Cologne's Stage III used hub 8301). |
 | **Lock drift** (`valve-closed-early` / `valve-still-open`, warn) | Valve closed before our time, or was still open 45 min after it | Correct `lockSchedule[id]`. Picks are already frozen by Valve's flag either way. |
 | **Spotlight odds** (`odds-unauthored`, info, optional) | The quarterfinals are seeded | Add that event's matchups to `PLAYOFF_MARKET_SLUGS_BY_EVENT[eventId]` in `spotlight-odds-core.ts`. Never re-use another event's entries: pickids collide across Majors. |
+| **Stage Wrapped unauthored** (`wrapped-stage-unauthored`, info) | A Swiss stage is over and `AUTHORED[event][section]` in `stage-wrapped-content.ts` has no moments | Author the stage's deck from its derived storylines (`stories` in `/api/autopilot`, or `scripts/story-file.ts`) and pick its photos. See NEXT-MAJOR.md Phase 5. |
+| **Major Wrapped edition empty** (`wrapped-edition-empty`, info) | The last Swiss stage is over (or a playoff round has locked) and the event's edition in `playoff-wrapped-core.ts` has no photos, moments or team tributes | Author the edition before the Grand Final. |
 | **Roster / world-rank refresh** (not raised; optional) | Weekly HLTV ranking | `scripts/gather-team-stats.ts`, bump `TEAM_STATS_AS_OF`. "Last 5" is already live. |
 
-**Wrapped content is not watched by the self-check yet.** The offline guard is
-`scripts/check-wrapped-readiness.ts --event <id>`: it exits 1 when a finished Swiss
-stage has no authored Stage Wrapped, or when the Major has reached the playoffs with
-an empty Major Wrapped edition. Run it at each stage end. Putting the same rule into
-the self-check is proposed in PHA-5863 and waits for Brandon.
+The two Wrapped findings (PHA-5863, `wrapped-readiness-core.ts`) are `info`
+for now: listed at `/api/autopilot`, never logged or pushed. Raising
+`WRAPPED_FINDING_LEVEL` in `autopilot-core.ts` to `"warn"` makes them push the
+owner like the others. That is a proposal waiting for Brandon. The offline
+check is `scripts/check-wrapped-readiness.ts` (exit 1 when not ready).
 
 **How the alert reaches you, with no agent involved:**
 1. A log line, `[autopilot] NEEDS-HUMAN undated-stage-next section 113: …`.
@@ -221,6 +223,16 @@ docker logs phatt-picks 2>&1 | grep -E '\[(autopilot|live-tick|slow-tick)\]' | t
 
 `findings` empty, or only `info` entries, means there's nothing to do.
 
+`stories` lists, per Swiss stage with cached HLTV standings, the storylines
+derived from its results (biggest seed-gap upset, 3-0s, 0-3s, favourites out,
+the Cinderella), whether the stage is complete and how many moments its Stage
+Wrapped has authored. These are drafts for the Wrapped author and are never
+shown to players:
+
+```bash
+curl -s https://hotline.phatt.vip/api/autopilot | jq '.stories[] | {name, complete, authoredMoments, storylines: [.storylines[].headline]}'
+```
+
 ---
 
 ## 8. Known gaps (as of 2026-12-13, after Singapore)
@@ -251,5 +263,5 @@ Singapore run is written up in
 
 Fixed since the last revision: the playoff rounds and seal are event-generic
 (PHA-5275). Wrapped content is keyed by event (PHA-5275), and
-`check-wrapped-readiness.ts` now flags an empty edition or a missing stage deck.
+the `wrapped-*` findings and `check-wrapped-readiness.ts` now flag an empty edition or a missing stage deck.
 Before this, Singapore's empty edition went unnoticed until Grand Final day.

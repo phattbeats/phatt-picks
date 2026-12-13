@@ -261,10 +261,13 @@ slides of the Major Wrapped derive themselves from the bracket
   stage's HLTV page through crawl4ai. It prints Markdown with the derived
   beats (biggest seed-gap upset, 3-0s, 0-3s, favourites out, the Cinderella)
   and an authoring checklist per stage. Paste it into the Wrapped content
-  issue the day each stage ends.
+  issue the day each stage ends. Live, the same beats are at
+  `GET /api/autopilot` under `stories`, from the app's own standings cache.
 - The guard: `scripts/check-wrapped-readiness.ts --event <id>` exits 1 when
   a finished stage has no deck, or the playoffs have arrived with an empty
   edition. Run it at each stage end and before every deploy during a Major.
+  Live, the self-check lists the same gaps as `wrapped-stage-unauthored` /
+  `wrapped-edition-empty` findings (AUTOPILOT.md section 4).
 - Rules are pinned by `verify-wrapped-readiness.ts` and `verify-swiss-storylines.ts`.
 
 ---

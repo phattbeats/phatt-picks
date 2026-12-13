@@ -17,7 +17,8 @@
  *
  * Pure: no prisma, no fetch, no `@/` alias. `scripts/check-wrapped-readiness.ts`
  * feeds it offline from the committed registry and the clock (exit 1 when not
- * ready). Feeding it from the autopilot self-check is proposed (PHA-5863).
+ * ready). autopilot.ts feeds it from the live section phases, as `info`
+ * findings at GET /api/autopilot (WRAPPED_FINDING_LEVEL).
  * `scripts/verify-wrapped-readiness.ts` pins the rules on fixtures.
  */
 
