@@ -117,7 +117,7 @@ check("an edition with no authored teams still gets one card per seeded team", (
   return QF.flat().every((p) => plain.some((s) => s.id === `po-team-${p}`));
 })());
 const momentIds = deck.filter((s) => s.id.startsWith("sg-m-")).map((s) => s.id);
-check("moments span the whole Major (10+ beats)", momentIds.length >= 10 && momentIds.length === SINGAPORE_PLAYOFF_MOMENTS.length);
+check("moments span the whole Major (9 beats after Brandon's cut to 30 slides)", momentIds.length === 9 && momentIds.length === SINGAPORE_PLAYOFF_MOMENTS.length);
 check("Grand Final beats come after the crowning, the rest before", (() => {
   const at = (id: string) => deck.findIndex((s) => s.id === id), champ = at("po-champion");
   return SINGAPORE_PLAYOFF_MOMENTS.every((m) => (m.afterChampion ? at(m.id) > champ : at(m.id) < champ));

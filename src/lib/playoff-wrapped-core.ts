@@ -376,9 +376,27 @@ function singaporePortrait(pickId: number): string | null {
  * softened or dropped. Grand Final beats are `afterChampion` so the deck crowns
  * FURIA before it talks about FalleN's wait or the MVP.
  * ------------------------------------------------------------------------- */
+/** Singapore stills from the official HLTV galleries (PHA-5862). Rights + per-file source: public/wrapped/CREDITS.md. */
+export const SINGAPORE_PHOTOS = {
+  cover: { src: "/wrapped/sg-cover.jpg", alt: "The packed Singapore Indoor Stadium at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "50% 45%" },
+  venue: { src: "/wrapped/sg-venue.jpg", alt: "The Singapore Indoor Stadium bowl during the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "50% 45%" },
+  flag: { src: "/wrapped/sg-flag.jpg", alt: "The Singapore flag flying outside the venue", credit: "PGL Major Singapore 2026 · HLTV", focus: "60% 35%" },
+  thanks: { src: "/wrapped/sg-thanks.jpg", alt: "Phone lights across the dark arena at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "50% 50%" },
+  champion: { src: "/wrapped/sg-champion.jpg", alt: "FURIA lift the trophy under confetti at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "50% 30%" },
+  fallen: { src: "/wrapped/sg-fallen.jpg", alt: "FalleN lifts the PGL Major Singapore 2026 trophy", credit: "PGL Major Singapore 2026 · HLTV", focus: "45% 30%" },
+  nations: { src: "/wrapped/sg-nations.jpg", alt: "Fans on their feet in the stands at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "50% 45%" },
+  theone: { src: "/wrapped/sg-theone.jpg", alt: "The One celebrate on stage, arms raised, at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "60% 35%" },
+  nip: { src: "/wrapped/sg-nip.jpg", alt: "A NiP player, hands on his face in disbelief, at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "55% 35%" },
+  niko: { src: "/wrapped/sg-niko.jpg", alt: "NiKo, hands on his head, at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "50% 35%" },
+  molodoy: { src: "/wrapped/sg-molodoy.jpg", alt: "molodoy walks out at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "50% 30%" },
+  pyro: { src: "/wrapped/sg-pyro.jpg", alt: "Pyrotechnics over the stage at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "50% 45%" },
+  crowd: { src: "/wrapped/sg-crowd.jpg", alt: "Fans pointing at the stage at the PGL Major Singapore 2026", credit: "PGL Major Singapore 2026 · HLTV", focus: "50% 45%" },
+} satisfies Record<string, WrappedPhoto>;
+
 export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
   {
     id: "sg-m-flyquest",
+    photo: SINGAPORE_PHOTOS.flag,
     eyebrow: "THE HOME REGION",
     headline: "FlyQuest went 3-0 and nobody saw it coming.",
     figure: "3-0",
@@ -388,6 +406,7 @@ export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
   },
   {
     id: "sg-m-giants-fall",
+    photo: SINGAPORE_PHOTOS.venue,
     eyebrow: "GONE BY DAY THREE",
     headline: "s1mple and FaZe were out before Stage 1 ended.",
     figure: "0-3",
@@ -396,16 +415,8 @@ export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
     logoPickIds: [150, 61],
   },
   {
-    id: "sg-m-dust2-streak",
-    eyebrow: "RECORD BOOK",
-    headline: "100 Thieves set the Dust2 record. FlyQuest ended it.",
-    figure: "22",
-    figureCaption: "Dust2 wins in a row, a new record",
-    body: "100 Thieves pushed the longest Dust2 winning streak on record to 22 maps in Singapore. FlyQuest snapped it in the Stage 2 decider, 13-10. 100 Thieves won the series anyway and sent the Australians home.",
-    logoPickIds: [78, 132],
-  },
-  {
     id: "sg-m-mongolz",
+    photo: SINGAPORE_PHOTOS.crowd,
     eyebrow: "ASIA'S LAST STAND",
     headline: "One round from Stage 3. Then double overtime.",
     figure: "19-17",
@@ -415,6 +426,7 @@ export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
   },
   {
     id: "sg-m-falcons-out",
+    photo: SINGAPORE_PHOTOS.niko,
     eyebrow: "THE CROWN SLIPS",
     headline: "The reigning champions won one series.",
     figure: "1-3",
@@ -434,21 +446,14 @@ export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
     // (PHA-5782): the four straight rounds in triple overtime. Muted loop.
     video: {
       src: "/hype/nip.mp4",
+      poster: SINGAPORE_PHOTOS.nip.src,
       alt: "NiP win four straight rounds in triple overtime against Legacy, PGL Major Singapore 2026 Stage 3",
       credit: "NiP vs Legacy · PGL Major Singapore 2026",
     },
   },
   {
-    id: "sg-m-g2-curse",
-    eyebrow: "THE CURSE IS DEAD",
-    headline: "G2 had lost to Spirit seven times in a row.",
-    figure: "7 → 0",
-    figureCaption: "Nuke 16-14, Ancient 13-11, and a playoff ticket",
-    body: "G2 beat Vitality on day one of Stage 3, then finally got past the opponent that had owned them all year. They finished the Major in third.",
-    logoPickIds: [59, 81],
-  },
-  {
     id: "sg-m-the-one-vitality",
+    photo: SINGAPORE_PHOTOS.theone,
     eyebrow: "BRACKET BUSTER",
     headline: "The One sent the favorite home in two maps.",
     figure: "2-0",
@@ -458,6 +463,7 @@ export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
   },
   {
     id: "sg-m-1v5",
+    photo: SINGAPORE_PHOTOS.pyro,
     eyebrow: "HISTORIC MOMENT",
     headline: "Two 1v5 clutches in one playoff bracket.",
     figure: "1v5 ×2",
@@ -467,6 +473,7 @@ export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
   },
   {
     id: "sg-m-fallen",
+    photo: SINGAPORE_PHOTOS.fallen,
     afterChampion: true,
     eyebrow: "THE PROFESSOR",
     headline: "FalleN waited 3,808 days for his third Major.",
@@ -477,6 +484,7 @@ export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
   },
   {
     id: "sg-m-molodoy",
+    photo: SINGAPORE_PHOTOS.molodoy,
     afterChampion: true,
     eyebrow: "MOST VALUABLE PLAYER",
     headline: "molodoy played the final at a 1.52.",
@@ -484,16 +492,6 @@ export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
     figureCaption: "event rating, third-highest of any Major MVP",
     body: "He opened the final with a Glock triple and finished it 77-40. Only donk and s1mple have rated higher as Major MVPs. \"My first dream was to win this Major. Now I need to find a new dream.\"",
     logoPickIds: [85],
-  },
-  {
-    id: "sg-m-navi-road",
-    afterChampion: true,
-    eyebrow: "THE LONG ROAD",
-    headline: "NAVI came from Stage 2 and fell one series short.",
-    figure: "5th",
-    figureCaption: "Major final NAVI have lost",
-    body: "Two 2-2 deciders, a double overtime escape, then clean sweeps of FUT and G2. makazze closed Inferno with an ace to keep the final alive. FURIA were too much.",
-    logoPickIds: [12, 85],
   },
 ] as const;
 
@@ -524,7 +522,7 @@ export const SINGAPORE_EDITION: PlayoffWrappedEdition = {
   // carried the dates on 2026-12-13, so the stinger names it (PHA-5862 gate).
   stingerBody:
     "Next stop: Buenos Aires. The FiReMAJOR starts May 31, 2027, with the Grand Final on June 20. New bracket, new Cinderellas, new history. Same game, same world. See you there. 🌎",
-  photos: {},
+  photos: { cover: SINGAPORE_PHOTOS.cover, champion: SINGAPORE_PHOTOS.champion, nations: SINGAPORE_PHOTOS.nations, thanks: SINGAPORE_PHOTOS.thanks, cinderella: SINGAPORE_PHOTOS.theone },
   moments: SINGAPORE_PLAYOFF_MOMENTS,
   teams: SINGAPORE_PLAYOFF_TEAMS,
   portraitFor: singaporePortrait,

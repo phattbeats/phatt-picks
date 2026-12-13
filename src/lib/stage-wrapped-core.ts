@@ -206,6 +206,15 @@ export const WRAPPED_TRACKS: readonly WrappedTrack[] = [
     credit: "“Long Note Three” — Kevin MacLeod (incompetech.com) · CC-BY 3.0",
     mood: "Somber",
   },
+  // PHA-5862 (Brandon's pick for the Singapore deck): the first 3:28 of the
+  // piece, faded out after its first climax. Licence + edit: public/audio/CREDITS.md.
+  {
+    id: "ascension",
+    title: "Ascension",
+    src: "/audio/wrapped-ascension.mp3",
+    credit: "“Ascension” — Scott Buckley (scottbuckley.com.au) · CC-BY 4.0",
+    mood: "Triumphant",
+  },
 ];
 
 /* ------------------------------------------------------------------ */

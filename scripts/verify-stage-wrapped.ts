@@ -127,7 +127,8 @@ check("closing slide waits for the user (no auto-advance)", slides[slides.length
 console.log("\nstage-wrapped - soundtrack registry (#1274)");
 check("more than one track to choose from", WRAPPED_TRACKS.length >= 2);
 check("every track has a src + credit + mood", WRAPPED_TRACKS.every((t) => !!t.src && !!t.credit && !!t.mood));
-check("every track is attributed (CC-BY / Kevin MacLeod)", WRAPPED_TRACKS.every((t) => /CC-BY/i.test(t.credit) && /MacLeod/i.test(t.credit)));
+check("every track is attributed (CC-BY, composer named)", WRAPPED_TRACKS.every((t) => /CC-BY/i.test(t.credit) && /MacLeod|Scott Buckley/i.test(t.credit)));
+check("the triumphant Ascension cut is in the picker (PHA-5862)", WRAPPED_TRACKS.some((t) => t.id === "ascension" && t.src === "/audio/wrapped-ascension.mp3"));
 check("track ids are unique", new Set(WRAPPED_TRACKS.map((t) => t.id)).size === WRAPPED_TRACKS.length);
 check("offers a bittersweet/somber ending mood", WRAPPED_TRACKS.some((t) => /bittersweet|somber/i.test(t.mood)));
 check("default track leads (index 0 = the bittersweet theme)", WRAPPED_TRACKS[0].id === "despair-triumph");
