@@ -208,7 +208,19 @@ export function buildStageEndPayload(args: {
 export function buildCoinPayload(args: {
   eventName: string;
   eventId: number;
+  /** City of this Major's authored Wrapped (PHA-5862). The deck opens by itself
+   *  on the first page load, so one push announces both and lands on home. */
+  wrappedCity?: string | null;
 }): PreLockPayload {
+  if (args.wrappedCity) {
+    return {
+      title: "HOTLINE",
+      body: `The ${args.wrappedCity} Major Wrapped is here, and your challenge coin is ready.`,
+      url: "/",
+      tag: `coin:${args.eventId}`,
+      actions: [{ action: "view", title: "Open Wrapped" }],
+    };
+  }
   return {
     title: "HOTLINE",
     body: `Your ${args.eventName} challenge coin is ready — see which tier you earned.`,
