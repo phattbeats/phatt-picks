@@ -86,6 +86,10 @@ check("seen-key is event+section scoped", wrappedSeenKey(26, 105) !== wrappedSee
 check("seen-key differs across events", wrappedSeenKey(26, 105) !== wrappedSeenKey(27, 105));
 check("seen-key stable for same stage", wrappedSeenKey(26, 105) === wrappedSeenKey(26, 105));
 check("seen-key is versioned", wrappedSeenKey(26, 105).includes("wrapped-seen:v1"));
+// PHA-5862: a finished deck re-opens once for devices that saw the plain one.
+check("content version 1 / unset keeps the original key (nothing re-opens)", wrappedSeenKey(27, 116, 1) === wrappedSeenKey(27, 116) && wrappedSeenKey(27, 116, undefined) === wrappedSeenKey(27, 116));
+check("content version 2 is a new key (re-opens once)", wrappedSeenKey(27, 116, 2) !== wrappedSeenKey(27, 116) && wrappedSeenKey(27, 116, 2) === wrappedSeenKey(27, 116, 2));
+check("each content version is its own key", wrappedSeenKey(27, 116, 2) !== wrappedSeenKey(27, 116, 3));
 check("stageWrappedKey is event:section", stageWrappedKey(26, 105) === "26:105");
 
 console.log("\nstage-wrapped - user-control flag");
@@ -123,7 +127,8 @@ check("closing slide waits for the user (no auto-advance)", slides[slides.length
 console.log("\nstage-wrapped - soundtrack registry (#1274)");
 check("more than one track to choose from", WRAPPED_TRACKS.length >= 2);
 check("every track has a src + credit + mood", WRAPPED_TRACKS.every((t) => !!t.src && !!t.credit && !!t.mood));
-check("every track is attributed (CC-BY / Kevin MacLeod)", WRAPPED_TRACKS.every((t) => /CC-BY/i.test(t.credit) && /MacLeod/i.test(t.credit)));
+check("every track is attributed (CC-BY, composer named)", WRAPPED_TRACKS.every((t) => /CC-BY/i.test(t.credit) && /MacLeod|Scott Buckley/i.test(t.credit)));
+check("the triumphant Ascension cut is in the picker (PHA-5862)", WRAPPED_TRACKS.some((t) => t.id === "ascension" && t.src === "/audio/wrapped-ascension.mp3"));
 check("track ids are unique", new Set(WRAPPED_TRACKS.map((t) => t.id)).size === WRAPPED_TRACKS.length);
 check("offers a bittersweet/somber ending mood", WRAPPED_TRACKS.some((t) => /bittersweet|somber/i.test(t.mood)));
 check("default track leads (index 0 = the bittersweet theme)", WRAPPED_TRACKS[0].id === "despair-triumph");

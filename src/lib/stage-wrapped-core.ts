@@ -114,6 +114,14 @@ export interface WrappedSlide {
    * e.g. "See your coin" → /profile). Navigating away naturally closes the deck.
    */
   cta?: { href: string; label: string };
+  /** A second, quieter link under `cta` (PHA-5862, e.g. "Turn on notifications" → /settings#alerts). */
+  secondaryCta?: { href: string; label: string };
+  /**
+   * A scannable QR tile (PHA-5862, the install slide): someone watching the deck
+   * on a desktop points a phone at it. `src` is a static dark-on-white image with
+   * its own quiet zone; `caption` prints the same address so it is never QR-only.
+   */
+  qr?: { src: string; alt: string; caption?: string };
   /**
    * Per-slide auto-advance, in ms. Falsy / omitted => this slide waits for the
    * user. The shell clamps to a sane floor so a stray `1` can't strobe.
@@ -197,6 +205,15 @@ export const WRAPPED_TRACKS: readonly WrappedTrack[] = [
     src: "/audio/wrapped-long-note-three.mp3",
     credit: "“Long Note Three” — Kevin MacLeod (incompetech.com) · CC-BY 3.0",
     mood: "Somber",
+  },
+  // PHA-5862 (Brandon's pick for the Singapore deck): the first 3:28 of the
+  // piece, faded out after its first climax. Licence + edit: public/audio/CREDITS.md.
+  {
+    id: "ascension",
+    title: "Ascension",
+    src: "/audio/wrapped-ascension.mp3",
+    credit: "“Ascension” — Scott Buckley (scottbuckley.com.au) · CC-BY 4.0",
+    mood: "Triumphant",
   },
 ];
 
@@ -295,8 +312,18 @@ export const WRAPPED_SEEN_VERSION = "v1";
  * this exact stage". Keyed by event + section so each Major's each stage is its
  * own one-time popup. Pure so it can be asserted offline.
  */
-export function wrappedSeenKey(eventId: number | string, sectionId: number | string): string {
-  return `hotline:wrapped-seen:${WRAPPED_SEEN_VERSION}:${eventId}:${sectionId}`;
+export function wrappedSeenKey(
+  eventId: number | string,
+  sectionId: number | string,
+  contentVersion?: number,
+): string {
+  const base = `hotline:wrapped-seen:${WRAPPED_SEEN_VERSION}:${eventId}:${sectionId}`;
+  // PHA-5862: a deck whose CONTENT was finished after it first opened carries a
+  // content version above 1. That makes a new key, so a device that already saw
+  // the plain deck gets the finished one once. Version 1 / unset keeps the
+  // original key, so every other deck stays seen. The version is a constant in
+  // the edition, so a redeploy alone never re-opens anything.
+  return contentVersion && contentVersion > 1 ? `${base}:c${contentVersion}` : base;
 }
 
 /** A stable per-stage identity passed to the shell (event:section). */

@@ -39,6 +39,7 @@ export async function StageWrappedGate({
       stageKey={majorDeck.stageKey}
       eventId={majorDeck.eventId}
       sectionId={majorDeck.sectionId}
+      contentVersion={majorDeck.contentVersion}
       slides={majorDeck.slides}
       title={majorDeck.title}
       resolved
