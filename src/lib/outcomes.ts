@@ -24,6 +24,7 @@ import {
   resolveOutcomesFromLayout,
   detectStalePlayoffOutcomes,
   PLAYOFF_RESOLVE_GRACE_MS,
+  CONFIRMED_OUTCOMES,
   type NormalizedOutcome,
   type RawResolvedSlot,
 } from "./outcomes-core";
@@ -143,6 +144,25 @@ export async function ingestOutcomes(eventId: number): Promise<IngestSummary> {
   });
   const resolvedKey = new Set(existing.map((o) => `${o.sectionId}:${o.groupId}:${o.slotIndex}`));
   const resolvedBefore = resolvedKey.size;
+
+  // Hand-confirmed results Valve has not posted yet (PHA-5862). Written first
+  // so they land even when the oracle is down or has nothing new.
+  const confirmed = normalizeOutcomes(
+    layout,
+    (CONFIRMED_OUTCOMES[eventId] ?? []).filter((s) => !resolvedKey.has(`${s.sectionId}:${s.groupId}:${s.slotIndex}`)),
+    "hltv",
+  );
+  if (confirmed.rejected.length > 0) console.warn("[outcomes] confirmed outcome rejected:", confirmed.rejected);
+  if (confirmed.outcomes.length > 0) {
+    await persistOutcomes(eventId, confirmed.outcomes);
+    for (const o of confirmed.outcomes) resolvedKey.add(`${o.sectionId}:${o.groupId}:${o.slotIndex}`);
+    console.log(`[outcomes] wrote ${confirmed.outcomes.length} hand-confirmed outcome(s) for event ${eventId}`);
+    try {
+      await writeRankSnapshots(eventId);
+    } catch (e) {
+      console.error("[outcomes] rank-snapshot write failed (non-fatal):", e);
+    }
+  }
 
   let raw: RawResolvedSlot[] = [];
   let source: "valve" | "liquipedia" | "none" = "none";

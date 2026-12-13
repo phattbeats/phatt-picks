@@ -27,6 +27,7 @@ import { EVENTS, getEventConfig } from "@/lib/events-core";
 import { coinMintAtMs } from "@/lib/event-freeze";
 import { claimOnce } from "@/lib/push-ledger";
 import { coinPushKey, freshEnoughToPush } from "@/lib/push-ledger-core";
+import { playoffWrappedEditionFor } from "@/lib/playoff-wrapped-core";
 
 /** Only ping for a Major minted within this window of the first claim. */
 const RECENCY_MS = 7 * 24 * 60 * 60_000;
@@ -63,7 +64,12 @@ export async function runCoinEarnedPushes(now: number = Date.now()): Promise<voi
     const prefsById = new Map(players.map((p) => [p.id, parseNotifPrefs(p.notifPrefs)]));
 
     const cfg = getEventConfig(eventId);
-    const payload = buildCoinPayload({ eventName: cfg?.name ?? "Major", eventId });
+    const edition = playoffWrappedEditionFor(eventId);
+    const wrappedCity =
+      edition && edition.moments.length > 0
+        ? `${edition.city.charAt(0)}${edition.city.slice(1).toLowerCase()}`
+        : null;
+    const payload = buildCoinPayload({ eventName: cfg?.name ?? "Major", eventId, wrappedCity });
 
     let sent = 0;
     for (const playerId of ids) {

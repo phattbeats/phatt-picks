@@ -72,6 +72,22 @@ export function pickLockedUnresolvedSlots(
 }
 
 /**
+ * Results confirmed by hand when Valve's answer key is late (PHA-5862).
+ *
+ * Playoff outcomes normally come only from Valve's GetTournamentLayout, which
+ * has posted a round up to a day after it was played. A row here resolves the
+ * slot from the published result instead, so scoring, the Wrapped and the coins
+ * do not wait. Add a row only for a finished match with independent sources
+ * (HLTV and Liquipedia), and cite them. Rows are written as source "hltv" and
+ * are terminal like any other outcome, so Valve's later answer is a no-op.
+ */
+export const CONFIRMED_OUTCOMES: Readonly<Record<number, readonly RawResolvedSlot[]>> = {
+  // Singapore 2026 Grand Final: FURIA (85) beat Natus Vincere (12) 3-1 on
+  // 2026-12-13. Sources in docs/SINGAPORE-WRAPPED-SOURCES.md.
+  27: [{ sectionId: 116, groupId: 290, slotIndex: 0, winnerPickId: 85 }],
+};
+
+/**
  * A playoff match is "overdue" if it has not resolved within this long after its
  * scheduled start. A BO3 runs ~2.5h and a BO5 grand final ~4h+, so 6h clears the
  * longest real match plus Valve's answer-key posting lag without ever false-firing
