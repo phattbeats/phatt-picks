@@ -26,6 +26,7 @@ import type { StageWrappedAssets } from "@/lib/stage-wrapped-content";
 import { buildPlayoffBracket, playoffFieldTeams, playoffRoundsFor } from "@/lib/playoff-bracket-core";
 import { isPlayoffWrapped, derivePlayoffStorylines } from "@/lib/playoff-wrapped-derive";
 import { buildPlayoffWrappedDeck, playoffWrappedEditionFor } from "@/lib/playoff-wrapped-core";
+import { loadMajorWrappedPersonal } from "@/lib/playoff-wrapped-personal";
 
 export interface StageWrappedAutoDeck {
   /** Stable per-deck id (event:major-wrapped), drives the localStorage seen-key. */
@@ -38,6 +39,16 @@ export interface StageWrappedAutoDeck {
   title: string;
   slides: WrappedSlide[];
 }
+
+/** Slides only a signed-in viewer with their own numbers gets. */
+const PERSONAL_SLIDE_IDS: ReadonlySet<string> = new Set([
+  "po-your-major",
+  "po-your-bracket",
+  "po-best-call",
+  "po-your-champion",
+  "po-rank",
+  "po-fantasy",
+]);
 
 /** Visual assets for the deck — same logo cascade the reveal grid uses, plus this Major's mark. */
 function buildWrappedAssets(teamMap: ReturnType<typeof buildTeamMap>, eventId: number): StageWrappedAssets {
@@ -60,6 +71,7 @@ function buildWrappedAssets(teamMap: ReturnType<typeof buildTeamMap>, eventId: n
  * playoff-scoped query, bails immediately when the GF hasn't resolved.
  */
 async function resolveWrappedFacts(eventId: number): Promise<{
+  layout: Awaited<ReturnType<typeof scoringLayoutFor>>;
   teamMap: ReturnType<typeof buildTeamMap>;
   facts: ReturnType<typeof derivePlayoffStorylines>;
   edition: NonNullable<ReturnType<typeof playoffWrappedEditionFor>>;
@@ -94,7 +106,7 @@ async function resolveWrappedFacts(eventId: number): Promise<{
     edition,
   });
   facts.fieldPickIds = [...playoffFieldTeams(playoffSections)];
-  return { teamMap, facts, edition };
+  return { layout, teamMap, facts, edition };
 }
 
 /**
@@ -102,16 +114,20 @@ async function resolveWrappedFacts(eventId: number): Promise<{
  * it derives the storylines, folds in the curated historic-moment photos, and
  * builds the deck.
  *
- * v1 is the field deck (everyone sees the champion recap); the personal bracket
- * slides are a fast-follow.
+ * A signed-in viewer also gets their own beats (PHA-5862): their Major score,
+ * best call, title pick, final placement and fantasy recap. A viewer with no
+ * session, or whose numbers fail to load, gets the field deck.
  */
 export async function prepareMajorWrappedAutoDeck(
   eventId: number,
-  _playerId: string | null,
+  playerId: string | null,
 ): Promise<StageWrappedAutoDeck | null> {
   const resolved = await resolveWrappedFacts(eventId);
   if (!resolved) return null;
-  const { teamMap, facts, edition } = resolved;
+  const { layout, teamMap, facts, edition } = resolved;
+  const personal = playerId
+    ? await loadMajorWrappedPersonal(eventId, playerId, layout, (pid) => teamMap.get(pid)?.name ?? null)
+    : null;
 
   const assets = buildWrappedAssets(teamMap, eventId);
   // Lead with the edition's curated historic-moment photo beats (Cologne: the
@@ -120,7 +136,7 @@ export async function prepareMajorWrappedAutoDeck(
   // bracket. An edition with none keeps the derived beats.
   if (edition.moments.length > 0) facts.moments = edition.moments;
 
-  const slides = buildPlayoffWrappedDeck(facts, null, assets, edition);
+  const slides = buildPlayoffWrappedDeck(facts, personal, assets, edition);
   if (slides.length === 0) return null;
 
   const gfSectionId = playoffRoundsFor(eventId).find((r) => r.key === "GF")?.sectionId;
@@ -129,7 +145,12 @@ export async function prepareMajorWrappedAutoDeck(
     stageKey: majorWrappedStageKey(eventId),
     eventId,
     sectionId: gfSectionId,
-    contentVersion: edition.contentVersion,
+    // The personal slides arrived after the deck first opened (PHA-5862), so a
+    // deck that carries them gets its own version: a device that already saw the
+    // field deck gets this one once. Field-only decks keep the edition's version.
+    contentVersion: slides.some((s) => PERSONAL_SLIDE_IDS.has(s.id))
+      ? (edition.contentVersion ?? 1) * 10 + 1
+      : edition.contentVersion,
     title: `${edition.city.charAt(0)}${edition.city.slice(1).toLowerCase()} Major`,
     slides,
   };

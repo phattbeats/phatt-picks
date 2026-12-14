@@ -614,6 +614,61 @@ export interface PlayoffWrappedPersonal {
   rankMove?: StageWrappedRankMove | null;
   /** Reaction stamps the viewer dropped on the bracket (The Bleachers), if any. */
   reactionsPlaced?: number | null;
+  /**
+   * False for a signed-in viewer who made no picks this Major: they still get
+   * the signed-in thank-you (and a fantasy recap if they played that), but no
+   * score, best-call or placement slides. Unset means "has picks".
+   */
+  hasPicks?: boolean;
+  /**
+   * The viewer's whole Major (PHA-5862): every Swiss stage plus the bracket.
+   * When set, the deck leads the personal block with this line, folds the
+   * bracket ratio into it, and the placement slide reads "#3 of 41".
+   */
+  major?: PlayoffWrappedMajorLine | null;
+  /** How many players entered the Major (the leaderboard the rank is out of). */
+  fieldSize?: number | null;
+  /** The viewer's boldest right call of the whole Major, or null with none. */
+  bestCall?: PlayoffWrappedBestCall | null;
+  /** The viewer's fantasy season, or null when they never set a lineup. */
+  fantasy?: PlayoffWrappedFantasy | null;
+}
+
+/** The viewer's Pick'Em totals over the whole Major. */
+export interface PlayoffWrappedMajorLine {
+  points: number;
+  /** Correct calls / calls that resolved, over every stage and the bracket. */
+  correct: number;
+  resolved: number;
+}
+
+/** The viewer's lowest-consensus correct call across the whole Major. */
+export interface PlayoffWrappedBestCall {
+  pickId: number;
+  teamName: string;
+  /** Where it happened, e.g. "Stage I" / "the Quarterfinals". */
+  stageLabel: string;
+  /** Swiss bucket tag ("3:0" / "3:1 / 3:2" / "0:3"); null for a bracket match. */
+  tag: string | null;
+  /** Share of the field who made the same call, and the head counts behind it. */
+  pct: number;
+  count: number;
+  total: number;
+}
+
+/** The viewer's fantasy season, from the same scoring the fantasy board shows. */
+export interface PlayoffWrappedFantasy {
+  teamName?: string | null;
+  points: number;
+  /** Overall rank among managers (ties share a rank) and how many played. */
+  rank: number;
+  managers: number;
+  stagesEntered: number;
+  stagesTotal: number;
+  /** Their highest-scoring stage. */
+  bestStage?: { name: string; points: number; rank: number | null } | null;
+  /** Their single highest-scoring player in any one stage. */
+  star?: { name: string; teamPickId: number | null; points: number; stageName: string; captain: boolean } | null;
 }
 
 /** True when there's a Playoffs Wrapped story to tell — a crowned champion OR at
@@ -838,22 +893,68 @@ export function buildPlayoffWrappedDeck(
     });
   }
 
-  // 6+ — Personal slides (signed-in viewer with a bracket).
+  // 6+ — Personal slides (signed-in viewer).
   if (personal) {
     const name = personal.displayName?.trim();
-    slides.push({
-      id: "po-your-bracket",
-      kind: "stat",
-      eyebrow: "YOUR BRACKET",
-      headline: name ? `${name}, your bracket.` : "Your bracket.",
-      figure: `${personal.bracketHits}/${personal.bracketResolved}`,
-      figureCaption: "bracket calls landed",
-      avatar: personal.avatar ?? undefined,
-      autoAdvanceMs: AUTO_MS,
-    });
+    const hasPicks = personal.hasPicks !== false;
+    const major = hasPicks ? personal.major ?? null : null;
+
+    if (major) {
+      // The whole Major in one line (PHA-5862); the bracket ratio rides along
+      // so the deck does not spend a second slide on it.
+      const bracket =
+        personal.bracketResolved > 0
+          ? ` In the bracket you called ${personal.bracketHits} of ${personal.bracketResolved}.`
+          : "";
+      slides.push({
+        id: "po-your-major",
+        kind: "stat",
+        eyebrow: "YOUR MAJOR",
+        headline: name ? `${name}, your Major.` : "Your Major.",
+        figure: `${major.points}`,
+        figureCaption: major.points === 1 ? "point" : "points",
+        body: `${major.correct} of ${major.resolved} calls landed across the Swiss stages and the bracket.${bracket}`,
+        avatar: personal.avatar ?? undefined,
+        autoAdvanceMs: AUTO_MS,
+      });
+    } else if (hasPicks) {
+      slides.push({
+        id: "po-your-bracket",
+        kind: "stat",
+        eyebrow: "YOUR BRACKET",
+        headline: name ? `${name}, your bracket.` : "Your bracket.",
+        figure: `${personal.bracketHits}/${personal.bracketResolved}`,
+        figureCaption: "bracket calls landed",
+        avatar: personal.avatar ?? undefined,
+        autoAdvanceMs: AUTO_MS,
+      });
+    }
+
+    // Your best call — the right read the fewest other players made.
+    if (hasPicks && personal.bestCall) {
+      const bc = personal.bestCall;
+      const others = bc.count - 1;
+      const who =
+        bc.total <= 1
+          ? "You were the only one who filled that slot."
+          : others <= 0
+            ? `Nobody else out of ${bc.total} players made that call.`
+            : `Only ${bc.count} of ${bc.total} players made that call.`;
+      slides.push({
+        id: "po-best-call",
+        kind: "moment",
+        eyebrow: "YOUR BEST CALL",
+        headline: bc.tag ? `${bc.teamName} (${bc.tag})` : `${bc.teamName} to win`,
+        figure: `${bc.pct}%`,
+        figureCaption: "of the field had it",
+        body: `Your sharpest read of the Major, from ${bc.stageLabel}. ${who}`,
+        teamLogos: logo(bc.pickId),
+        autoAdvanceMs: AUTO_MS,
+      });
+    }
 
     // Your champion — a settled verdict once the Final is in, a live call before.
-    if (personal.championPickId && personal.championPickId !== 0) {
+    if (hasPicks && personal.championPickId && personal.championPickId !== 0) {
       const yourChampName = nameFor(personal.championPickId, assets, personal.championName);
       const matched = decided && personal.championPickId === champId;
       slides.push({
@@ -896,7 +997,10 @@ export function buildPlayoffWrappedDeck(
     }
 
     // Where you landed.
-    slides.push(rankSlide(eyebrow, personal, decided));
+    if (hasPicks) slides.push(rankSlide(eyebrow, personal, decided));
+
+    // Your fantasy season (only for a viewer who set at least one lineup).
+    if (personal.fantasy) slides.push(fantasySlide(personal.fantasy, logo));
   }
 
   // Closer, part 1 — the heartfelt thank-you from -phaTT (Brandon: "a very
@@ -1001,6 +1105,21 @@ function rankSlide(eyebrow: string, p: PlayoffWrappedPersonal, decided: boolean)
     figure = `#${p.rankAfter}`;
     caption = `Your ${where} spot on the board`;
   }
+  // Whole-Major placement (PHA-5862): the rank is the story, out of the field.
+  let body: string | undefined;
+  if (p.major && p.rankAfter != null) {
+    figure = `#${p.rankAfter}`;
+    const field = p.fieldSize != null && p.fieldSize > 0 ? p.fieldSize : null;
+    caption = field ? `of ${field} ${field === 1 ? "player" : "players"} on the ${where} board` : `on the ${where} board`;
+    body =
+      p.rankAfter === 1
+        ? "Top of the board. Nobody called this Major better than you."
+        : p.rankAfter <= 3
+          ? "A podium finish. That is a Major to be proud of."
+          : field && p.rankAfter <= Math.ceil(field / 2)
+            ? "Top half of the board. The next one is yours to take."
+            : "The board resets at the next Major. So do you.";
+  }
   return {
     id: "po-rank",
     kind: "standings",
@@ -1008,6 +1127,41 @@ function rankSlide(eyebrow: string, p: PlayoffWrappedPersonal, decided: boolean)
     headline: decided ? "Where you finished." : "Where you stand.",
     figure,
     figureCaption: caption,
+    body,
+    autoAdvanceMs: AUTO_MS,
+  };
+}
+
+/** "Your fantasy team" — overall rank, points, best stage and top scorer. */
+function fantasySlide(
+  f: PlayoffWrappedFantasy,
+  logo: (pickId: number | null | undefined) => WrappedTeamLogo[] | undefined,
+): WrappedSlide {
+  const team = f.teamName?.trim();
+  const parts: string[] = [];
+  parts.push(
+    f.stagesEntered >= f.stagesTotal
+      ? `${f.points} points across all ${f.stagesTotal} stages.`
+      : `${f.points} points from ${f.stagesEntered} of ${f.stagesTotal} stages.`,
+  );
+  if (f.bestStage && f.stagesEntered > 1) {
+    const r = f.bestStage.rank != null ? `, #${f.bestStage.rank} that stage` : "";
+    parts.push(`Your best was ${f.bestStage.name}: ${f.bestStage.points} points${r}.`);
+  }
+  if (f.star && f.star.points > 0) {
+    parts.push(
+      `Top scorer: ${f.star.name}, ${f.star.points} points in ${f.star.stageName}${f.star.captain ? " as your captain" : ""}.`,
+    );
+  }
+  return {
+    id: "po-fantasy",
+    kind: "stat",
+    eyebrow: "YOUR FANTASY TEAM",
+    headline: team ? team : "Your fantasy season.",
+    figure: `#${f.rank}`,
+    figureCaption: `of ${f.managers} ${f.managers === 1 ? "manager" : "managers"}`,
+    body: parts.join(" "),
+    teamLogos: logo(f.star?.teamPickId),
     autoAdvanceMs: AUTO_MS,
   };
 }
