@@ -46,7 +46,7 @@ const COIN_FONT = '"Big Shoulders Display", Impact, sans-serif';
 // The case, sized from the profile's felt tile (public/coins/felt-slot.webp,
 // 600×780): the coin spans 76% of its width, so 1 coin radius = 228px, and the
 // well sits 90px above the tile's centre.
-const FELT_SRC = "/coins/felt-slot.webp";
+const FELT_SRC = "/coins/felt-velvet.webp"; // museum case default: black velvet (PHA-5865)
 const TILE_W = 600 / 228;
 const TILE_H = 780 / 228;
 const WELL_DY = 90 / 228;
@@ -67,12 +67,63 @@ export interface CaseSlot {
 }
 
 /** Tier palettes, linear RGB (render-coin.py TIERS). */
-const TIERS: Record<CoinTier, { metal: [number, number, number]; frost: number; enamel: [number, number, number]; patina: number }> = {
-  diamond: { metal: [0.86, 0.89, 0.93], frost: 0.8, enamel: [0.01, 0.05, 0.17], patina: 0.25 },
-  gold: { metal: [1.0, 0.6, 0.2], frost: 0.78, enamel: [0.0045, 0.0042, 0.004], patina: 0.3 },
-  silver: { metal: [0.93, 0.93, 0.92], frost: 0.7, enamel: [0.0045, 0.0045, 0.005], patina: 0.45 },
-  bronze: { metal: [0.74, 0.4, 0.2], frost: 0.62, enamel: [0.042, 0.004, 0.003], patina: 0.6 },
+/**
+ * Tier finishes (PHA-5865, premium museum): bronze is antiqued (verdigris in
+ * the recesses, satin high points), silver is brushed (fine linear grain,
+ * anisotropic highlights), gold is a mirror strike (near-zero roughness under
+ * a clear coat), diamond is holographic (a straight-line diffraction foil in the
+ * field under a thin-film iridescent coat; no swirl, per Brandon).
+ */
+type Finish = {
+  metal: [number, number, number];
+  frost: number;
+  enamel: [number, number, number];
+  patina: number;
+  /** Roughness of polished / frosted metal. */
+  polishR: number;
+  frostR: number;
+  /** Verdigris tint pooled in the recesses (bronze). */
+  verdigris: number;
+  /** Linear brushing grain in the roughness (silver). */
+  brush: number;
+  /** Diffraction rainbow strength in the albedo (diamond). */
+  holo: number;
+  /** Edge (reeded wall) roughness. */
+  edgeR: number;
+  /** MeshPhysical extras for the faces. */
+  physical: Partial<Pick<THREE.MeshPhysicalMaterialParameters, "anisotropy" | "anisotropyRotation" | "iridescence" | "iridescenceIOR" | "iridescenceThicknessRange" | "clearcoatRoughness" | "envMapIntensity">>;
 };
+const TIERS: Record<CoinTier, Finish> = {
+  diamond: {
+    metal: [0.86, 0.89, 0.93], frost: 0.8, enamel: [0.01, 0.05, 0.17], patina: 0.2,
+    polishR: 0.04, frostR: 0.16, verdigris: 0, brush: 0, holo: 0.3, edgeR: 0.1,
+    physical: { iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [180, 820], envMapIntensity: 1.45 },
+  },
+  gold: {
+    metal: [1.0, 0.62, 0.2], frost: 0.86, enamel: [0.0045, 0.0042, 0.004], patina: 0.22,
+    polishR: 0.012, frostR: 0.07, verdigris: 0, brush: 0, holo: 0, edgeR: 0.05,
+    physical: { clearcoatRoughness: 0.02, envMapIntensity: 1.6 },
+  },
+  silver: {
+    metal: [0.93, 0.93, 0.92], frost: 0.74, enamel: [0.0045, 0.0045, 0.005], patina: 0.4,
+    polishR: 0.14, frostR: 0.3, verdigris: 0, brush: 0.16, holo: 0, edgeR: 0.24,
+    physical: { anisotropy: 0.85, anisotropyRotation: 0, envMapIntensity: 1.3 },
+  },
+  bronze: {
+    metal: [0.7, 0.4, 0.21], frost: 0.58, enamel: [0.042, 0.004, 0.003], patina: 0.72,
+    polishR: 0.22, frostR: 0.42, verdigris: 0.75, brush: 0, holo: 0, edgeR: 0.36,
+    physical: { clearcoatRoughness: 0.3, envMapIntensity: 1.05 },
+  },
+};
+
+/** A hue on the rainbow (0..1 → linear RGB), for the holographic foil. */
+function rainbow(h: number): [number, number, number] {
+  const f = (n: number) => {
+    const k = (n + h * 6) % 6;
+    return 1 - Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  return [f(5), f(3), f(1)];
+}
 
 export interface CoinSceneOptions {
   canvas: HTMLCanvasElement;
@@ -419,7 +470,19 @@ function surfaceTextures(read: HTMLCanvasElement, tier: CoinTier) {
   const a = albedo.img.data;
   const o = orm.img.data;
   const k = coat.img.data;
+  // Silver's brushing: one grain value per row (smoothed white noise), so the
+  // streaks run straight across the coin like a real brushed blank.
+  const grain = new Float32Array(h);
+  if (t.brush > 0) {
+    for (let y = 0; y < h; y++) grain[y] = rnd();
+    for (let pass = 0; pass < 2; pass++)
+      for (let y = 1; y < h - 1; y++) grain[y] = (grain[y - 1] + grain[y] * 2 + grain[y + 1]) / 4;
+  }
+  // Verdigris: a cool blue-green that pools where the cavity mask is dark.
+  const VERD: [number, number, number] = [0.07, 0.2, 0.15];
   for (let i = 0; i < src.length; i += 4) {
+    const px = (i / 4) % w;
+    const py = Math.floor(i / 4 / w);
     const polish = src[i] / 255;
     let enamel = src[i + 1] / 255;
     const frosted = src[i + 2] / 255;
@@ -439,21 +502,48 @@ function surfaceTextures(read: HTMLCanvasElement, tier: CoinTier) {
       eb = 1.0;
       enamel = 0.5;
     }
-    const lr = (t.metal[0] * tint + er * enamel) * shade;
-    const lg = (t.metal[1] * tint + eg * enamel) * shade;
-    const lb = (t.metal[2] * tint + eb * enamel) * shade;
+    let mr = t.metal[0];
+    let mg = t.metal[1];
+    let mb = t.metal[2];
+    if (t.holo > 0 && metalW > 0.05) {
+      // Holographic foil: straight parallel diffraction lines on one
+      // diagonal (a linear grating, no swirl), mixed into the frosted field
+      // more than the polished relief. The thin-film coat does the shimmer.
+      const d = (px / w + py / h) * 0.5;
+      const [hr, hg, hb] = rainbow((d * 1.6) % 1);
+      const amt = t.holo * (0.35 * polish + frosted);
+      mr = mr * (1 - amt) + hr * amt;
+      mg = mg * (1 - amt) + hg * amt;
+      mb = mb * (1 - amt) + hb * amt;
+    }
+    let lr = (mr * tint + er * enamel) * shade;
+    let lg = (mg * tint + eg * enamel) * shade;
+    let lb = (mb * tint + eb * enamel) * shade;
+    let verd = 0;
+    if (t.verdigris > 0) {
+      verd = t.verdigris * Math.pow(1 - cavity, 1.4) * metalW;
+      lr = lr * (1 - verd) + VERD[0] * verd;
+      lg = lg * (1 - verd) + VERD[1] * verd;
+      lb = lb * (1 - verd) + VERD[2] * verd;
+    }
     a[i] = Math.round(toSrgb(Math.min(1, lr)) * 255);
     a[i + 1] = Math.round(toSrgb(Math.min(1, lg)) * 255);
     a[i + 2] = Math.round(toSrgb(Math.min(1, lb)) * 255);
     a[i + 3] = 255;
     // three reads roughness from G and metalness from B.
-    const rough = polish * 0.05 + frosted * 0.26 + enamel * 0.1 + flake * 0.12 + (1 - cavity) * 0.1;
-    const metal = Math.min(1, metalW + flake);
+    const brush = t.brush * (grain[py] - 0.5) * 2 * metalW;
+    const rough =
+      polish * t.polishR + frosted * t.frostR + enamel * 0.1 + flake * 0.12 + (1 - cavity) * 0.1 + brush + verd * 0.5;
+    // Verdigris is a mineral crust, not metal.
+    const metal = Math.min(1, (metalW + flake) * (1 - verd * 0.85));
     o[i] = 255;
-    o[i + 1] = Math.round(Math.min(1, rough) * 255);
+    o[i + 1] = Math.round(Math.min(1, Math.max(0, rough)) * 255);
     o[i + 2] = Math.round(metal * 255);
     o[i + 3] = 255;
-    const c = Math.round(enamel * 255);
+    // Gold's mirror strike and the diamond's foil sit under a full clear coat;
+    // the others coat only their enamel.
+    const coated = t.holo > 0 || t.polishR < 0.02 ? Math.max(enamel, metalW * 0.6) : enamel;
+    const c = Math.round(Math.min(1, coated) * 255);
     k[i] = c;
     k[i + 1] = c;
     k[i + 2] = c;
@@ -560,35 +650,70 @@ function plateCanvas(title: string, sub: string | null | undefined, who?: string
   c.width = PLATE_W;
   c.height = plateH(!!who);
   const ctx = c.getContext("2d")!;
+  // Engraved brass (PHA-5865): warm brushed plate, letters cut dark.
   const g = ctx.createLinearGradient(0, 0, 0, c.height);
-  g.addColorStop(0, "#34353a");
-  g.addColorStop(0.52, "#1f2023");
-  g.addColorStop(1, "#2a2b2f");
+  g.addColorStop(0, "#d9b46a");
+  g.addColorStop(0.45, "#a9813e");
+  g.addColorStop(1, "#c79f55");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, PLATE_W, c.height);
+  ctx.globalAlpha = 0.08;
+  for (let y = 0; y < c.height; y += 2) {
+    ctx.fillStyle = (y * 7919) % 3 ? "#fff" : "#000";
+    ctx.fillRect(0, y, PLATE_W, 1);
+  }
+  ctx.globalAlpha = 1;
   ctx.textAlign = "center";
-  ctx.fillStyle = "#d9d7d0";
+  ctx.fillStyle = "#2b1d0c";
   ctx.font = `800 72px ${COIN_FONT}`;
   ctx.fillText(title.toLocaleUpperCase(), 512, sub ? 94 : 114, 880);
   // The holder's name sits between the Major and the metal · finish line.
   if (who) {
-    ctx.fillStyle = "#b9b6ae";
+    ctx.fillStyle = "#3a2810";
     ctx.font = `700 44px ${COIN_FONT}`;
     ctx.fillText(who.toLocaleUpperCase(), 512, 150, 880);
   }
   if (sub) {
-    ctx.fillStyle = "#9a9aa0";
+    ctx.fillStyle = "#4a3516";
     ctx.font = `500 32px "JetBrains Mono", monospace`;
     ctx.fillText(sub.toLocaleUpperCase().split("").join(String.fromCharCode(8202)), 512, who ? 206 : 146, 880);
   }
   for (const x of [34, 990]) {
     const pin = ctx.createRadialGradient(x - 4, c.height / 2 - 4, 1, x, c.height / 2, 12);
-    pin.addColorStop(0, "#9a9aa0");
-    pin.addColorStop(1, "#3a3a40");
+    pin.addColorStop(0, "#f4dca0");
+    pin.addColorStop(1, "#6b4d1e");
     ctx.fillStyle = pin;
     ctx.beginPath();
     ctx.arc(x, c.height / 2, 11, 0, Math.PI * 2);
     ctx.fill();
+  }
+  return c;
+}
+
+/** Dark walnut for the museum case frame (PHA-5865): long figured grain. */
+function walnutCanvas(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 256;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#2a160b";
+  ctx.fillRect(0, 0, c.width, c.height);
+  let seed = 98765;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  for (let i = 0; i < 140; i++) {
+    const y0 = rnd() * c.height;
+    const amp = 2 + rnd() * 10;
+    const freq = 0.002 + rnd() * 0.01;
+    const ph = rnd() * 6.28;
+    ctx.strokeStyle = rnd() < 0.5 ? `rgba(12,5,2,${0.25 + rnd() * 0.4})` : `rgba(92,52,26,${0.15 + rnd() * 0.3})`;
+    ctx.lineWidth = 0.6 + rnd() * 2.4;
+    ctx.beginPath();
+    for (let x = 0; x <= c.width; x += 8) {
+      const y = y0 + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 3.1 + ph) * amp * 0.3;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
   return c;
 }
@@ -671,7 +796,19 @@ function caseModel(felt: HTMLImageElement, slots: CaseSlot[], index: number, art
   const W = bedW + 2 * CASE_M;
   const H = TILE_H + 2 * CASE_M;
 
-  const feltMat = mat(new THREE.MeshStandardMaterial({ map: tex(felt), color: customFelt ? 0x9a9a9a : 0x8c96a8, roughness: 1, metalness: 0 }));
+  // Velvet bed: fully rough, with a sheen so it catches the light at grazing
+  // angles the way pile does.
+  const feltMat = mat(
+    new THREE.MeshPhysicalMaterial({
+      map: tex(felt),
+      color: customFelt ? 0x9a9a9a : 0xb0a8b4,
+      roughness: 1,
+      metalness: 0,
+      sheen: 1,
+      sheenRoughness: 0.45,
+      sheenColor: new THREE.Color(customFelt ? 0x6a6a70 : 0x6a5a66),
+    }),
+  );
   const tileGeo = new THREE.PlaneGeometry(TILE_W, TILE_H);
   owned.push(tileGeo);
   const shTex = new THREE.CanvasTexture(shadowCanvas());
@@ -730,7 +867,10 @@ function caseModel(felt: HTMLImageElement, slots: CaseSlot[], index: number, art
     }
   }
 
-  const shell = mat(new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 0.36, metalness: 0.4 }));
+  // Hand-rubbed walnut under a lacquer coat (PHA-5865).
+  const wood = tex(walnutCanvas());
+  wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
+  const shell = mat(new THREE.MeshPhysicalMaterial({ map: wood, color: 0xffffff, roughness: 0.55, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12 }));
   const wallH = LID_Z - FELT_Z;
   const wz = (FELT_Z + LID_Z) / 2;
   // The base's top face sits just under the felt; level with it, the two
@@ -745,7 +885,7 @@ function caseModel(felt: HTMLImageElement, slots: CaseSlot[], index: number, art
   const lid = new THREE.Group();
   lid.position.set(centreX, cy + H / 2, LID_Z);
   group.add(lid);
-  const rim = mat(new THREE.MeshStandardMaterial({ color: 0x232328, roughness: 0.24, metalness: 0.85 }));
+  const rim = shell; // the lid frame is the same walnut
   add(new THREE.BoxGeometry(W, CASE_M, 0.05), rim, 0, -CASE_M / 2, 0.025, LAYER.shell, lid);
   add(new THREE.BoxGeometry(W, CASE_M, 0.05), rim, 0, -H + CASE_M / 2, 0.025, LAYER.shell, lid);
   for (const sx of [-1, 1])
@@ -770,7 +910,7 @@ function caseModel(felt: HTMLImageElement, slots: CaseSlot[], index: number, art
     LAYER.glass,
     lid,
   );
-  const knuckle = mat(new THREE.MeshStandardMaterial({ color: 0x55555c, roughness: 0.2, metalness: 1 }));
+  const knuckle = mat(new THREE.MeshStandardMaterial({ color: 0xc8a25a, roughness: 0.22, metalness: 1 })); // brass hinges
   const knGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.6, 20);
   knGeo.rotateZ(Math.PI / 2);
   for (const sx of [-1, 1]) add(knGeo.clone(), knuckle, centreX + sx * W * 0.32, cy + H / 2, LID_Z, LAYER.shell);
@@ -852,7 +992,7 @@ export function createCoinScene(opts: CoinSceneOptions): CoinScene {
   const wallMat = new THREE.MeshPhysicalMaterial({
     color: metalLinear,
     metalness: 1,
-    roughness: 0.14,
+    roughness: TIERS[tier].edgeR,
     normalMap: reed,
     normalScale: new THREE.Vector2(1.2, 1.2),
   });
@@ -898,6 +1038,7 @@ export function createCoinScene(opts: CoinSceneOptions): CoinScene {
       clearcoatMap: coat,
       clearcoatRoughness: 0.05,
       envMapIntensity: 1.25,
+      ...TIERS[tier].physical,
     });
     specularAA(mat);
     const mesh = new THREE.Mesh(discGeo, mat);

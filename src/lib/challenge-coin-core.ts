@@ -87,6 +87,8 @@ export interface CoinInput {
   earnedAtMs: number;
   /** The player's display name, struck into the coin's reverse. */
   holder?: string | null;
+  /** Their final Pick'Em score that Major, engraved on the reverse (PHA-5865). */
+  score?: number | null;
 }
 
 /** A coin the player owns, ready to render on the shelf. */
@@ -102,6 +104,8 @@ export interface ChallengeCoin {
   earnedAtMs: number;
   /** Whose coin it is: engraved on the reverse. Null/absent = an unnamed sample. */
   holder?: string | null;
+  /** Final Pick'Em score that Major (PHA-5865); null/absent = not known. */
+  score?: number | null;
 }
 
 /** A coin mints when the player took part AND the Major has concluded. */
@@ -197,7 +201,65 @@ export function deriveChallengeCoins(inputs: readonly CoinInput[]): ChallengeCoi
       fieldSize: i.fieldSize,
       earnedAtMs: i.earnedAtMs,
       holder: i.holder ?? null,
+      score: i.scored ? (i.score ?? null) : null,
     });
   }
   return coins;
+}
+
+/**
+ * The coin's serial (PHA-5865): its finishing place struck as a numbered
+ * edition of the field, "No. 007/120". The winner holds No. 001. Zero-padded to
+ * the width of the field so a case of serials lines up. Null when the finish is
+ * unknown (an unscored Major).
+ */
+export function coinSerial(finish: number | null, fieldSize: number): string | null {
+  if (finish == null || finish < 1 || fieldSize < 1) return null;
+  const w = Math.max(3, String(fieldSize).length);
+  return `No. ${String(finish).padStart(w, "0")}/${String(fieldSize).padStart(w, "0")}`;
+}
+
+/**
+ * What the reverse is engraved with (PHA-5865): the holder's handle, then
+ * "142 PTS · No. 007/120". Null for an unnamed sample coin.
+ */
+export function coinEngraving(coin: Pick<ChallengeCoin, "holder" | "score" | "finish" | "fieldSize">): { name: string; line: string | null } | null {
+  const name = coin.holder?.trim();
+  if (!name) return null;
+  const parts = [
+    coin.score != null ? `${coin.score} PTS` : null,
+    coinSerial(coin.finish, coin.fieldSize),
+  ].filter(Boolean);
+  return { name, line: parts.length ? parts.join(" · ") : finishLabel(coin.finish, coin.fieldSize) };
+}
+
+/** One slot of the museum case (PHA-5865). */
+export type MuseumSlot =
+  | { kind: "coin"; coin: ChallengeCoin }
+  /** The live Major: its coin strikes at the Grand Final. */
+  | { kind: "minting"; name: string }
+  /** A Major this player sat out: the slot stays, engraved with the Major. */
+  | { kind: "missed"; name: string }
+  /** Room for a Major that hasn't happened yet. */
+  | { kind: "next" };
+
+/**
+ * Lay out a museum case: one slot per registered Major, oldest first like a
+ * collection grows, then empty "next Major" slots to finish the row (always at
+ * least one, so the case reads as unfinished). `majors` comes oldest first.
+ */
+export function museumSlots(
+  majors: readonly { eventId: number; name: string; live: boolean }[],
+  coins: readonly ChallengeCoin[],
+  perRow = 4,
+): MuseumSlot[] {
+  const byEvent = new Map(coins.map((c) => [c.eventId, c] as const));
+  const slots: MuseumSlot[] = majors.map((m): MuseumSlot => {
+    const coin = byEvent.get(m.eventId);
+    if (coin) return { kind: "coin", coin };
+    return m.live ? { kind: "minting", name: m.name } : { kind: "missed", name: m.name };
+  });
+  const total = Math.max(perRow, Math.ceil((slots.length + 1) / perRow) * perRow);
+  while (slots.length < total) slots.push({ kind: "next" });
+  return slots;
 }

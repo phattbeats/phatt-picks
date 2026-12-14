@@ -36,7 +36,7 @@ import { refreshOutcomesOnRead } from "@/lib/outcomes";
 import { getSwissRecords } from "@/lib/swiss-results";
 import { buildBucketConsensus, bucketShareFor } from "@/lib/consensus-core";
 import type { Section } from "@/lib/layout";
-import { currentEvent, getEventConfig } from "@/lib/events-core";
+import { EVENTS, currentEvent, getEventConfig } from "@/lib/events-core";
 import { resolveEffectiveStatus } from "@/lib/event-lifecycle-core";
 import { isRevealForcedById } from "@/lib/event-freeze";
 import { isEventArchived } from "@/lib/majors-core";
@@ -765,16 +765,21 @@ export default async function PlayerProfilePage({
       {/* Achievements (PHA-4477) — the rest after the hero showcase, then the locked ones */}
       <AchievementList unlocks={progression.unlocks} showcase={showcase} isSelf={isSelf} majorName={majorName} progress={levelProg} />
 
-      {/* Challenge coins (#1278) — the coin case */}
+      {/* Challenge coins (#1278) — the museum case (PHA-5865): one slot per Major */}
       <ChallengeCoinShelf
         coins={challengeCoins}
         isSelf={isSelf}
+        owner={player.displayName}
+        playerId={player.id}
         felt={caseFelt}
-        pending={
-          !isEventArchived(resolveEffectiveStatus(live, nowMs))
-            ? { name: liveName }
-            : null
-        }
+        forceMint={process.env.HOTLINE_PREVIEW === "1" && sp.mint === "1"}
+        majors={Object.values(EVENTS)
+          .sort((a, b) => a.dates.start.localeCompare(b.dates.start))
+          .map((cfg) => ({
+            eventId: cfg.eventId,
+            name: cfg.name,
+            live: !isEventArchived(resolveEffectiveStatus(cfg, nowMs)) && !coinByEvent.has(cfg.eventId),
+          }))}
       />
 
       {/* The keyring (PHA-4505, PHA-5305) — last on the page: the toys, the
