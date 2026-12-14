@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
   buildPlaceholderSlides,
@@ -149,6 +149,9 @@ export function StageWrapped({ open, onClose, slides, title = "Stage", loading =
   const userGoto = useCallback((index: number) => dispatch({ type: "goto", index, user: true }), []);
 
   const panelRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  // PHA-5871: shrink the slide just enough to fit the stage without scrolling.
+  useFitSlide(panelRef, stageRef, open && !loading ? (current?.id ?? "empty") : null);
 
   // Optional epic soundtrack (#1054). Off by default — the deck auto-opens
   // without a user gesture, and browsers block autoplay-with-sound there, so we
@@ -390,7 +393,7 @@ export function StageWrapped({ open, onClose, slides, title = "Stage", loading =
         )}
 
         {/* Stage */}
-        <div className="sw-stage">
+        <div className="sw-stage" ref={stageRef}>
           {loading ? (
             <SkeletonSlide />
           ) : count === 0 ? (
@@ -431,6 +434,109 @@ export function StageWrapped({ open, onClose, slides, title = "Stage", loading =
     </div>,
     document.body,
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Fit-to-stage (PHA-5871)                                              */
+/* ------------------------------------------------------------------ */
+
+/** Smallest scale a slide is shrunk to before the stage is left to scroll.
+ *  Below this the body copy stops being comfortable to read on a phone. */
+const FIT_MIN_SCALE = 0.86;
+
+/**
+ * A recap is a takeover, not a scroll: every slide should sit whole between
+ * the progress row and the Back/Next bar. Slides vary (photo band, logos,
+ * figure, a body of any length, QR, two buttons) and so do screens, so the
+ * CSS can only get close. This measures the mounted slide against the stage
+ * and, when it overflows, zooms the whole card down by the smallest amount
+ * that makes it fit (a binary search between FIT_MIN_SCALE and 1). `zoom`
+ * re-flows text at the smaller size, so lines re-wrap rather than blur.
+ *
+ * A slide that fits marks the panel `sw-fits`, which stops the stage from
+ * scrolling at all. If even the floor does not fit (a very short viewport),
+ * the stage scrolls as before and the panel gets `sw-more` while there is
+ * content below the fold, which shows the fade + chevron over the controls.
+ *
+ * Runs before paint on every slide change, and again on resize and once the
+ * web fonts land (the display face changes line breaks).
+ */
+function useFitSlide(
+  panelRef: RefObject<HTMLDivElement | null>,
+  stageRef: RefObject<HTMLDivElement | null>,
+  slideKey: string | null,
+) {
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const panel = panelRef.current;
+    if (!stage || !panel || slideKey == null) return;
+    let cancelled = false;
+
+    const overflows = () => stage.scrollHeight > stage.clientHeight + 1;
+    // Only meaningful while the stage is allowed to scroll (no `sw-fits`).
+    const markMore = () => {
+      const more =
+        !panel.classList.contains("sw-fits") && stage.scrollTop + stage.clientHeight < stage.scrollHeight - 4;
+      panel.classList.toggle("sw-more", more);
+    };
+    const fit = () => {
+      if (cancelled) return;
+      const slide = stage.querySelector<HTMLElement>(".sw-slide");
+      if (!slide) return;
+      const setScale = (k: number) => {
+        slide.style.setProperty("zoom", k >= 1 ? "" : k.toFixed(3));
+      };
+      // The entrance animation starts each element translated 14px down, and a
+      // transformed child counts toward the stage's scrollHeight, so a slide
+      // measured mid-entrance always "overflows". Jump the animations to their
+      // settled end state for the measurement, then put them back.
+      const anims = typeof slide.getAnimations === "function" ? slide.getAnimations({ subtree: true }) : [];
+      const resume: Array<[Animation, Animation["currentTime"]]> = [];
+      for (const a of anims) {
+        if (a.playState !== "running") continue;
+        const at = a.currentTime;
+        try {
+          a.finish();
+          resume.push([a, at]);
+        } catch {
+          /* an endless animation cannot be finished; it is not an entrance */
+        }
+      }
+      setScale(1);
+      if (overflows()) {
+        let lo = FIT_MIN_SCALE;
+        let hi = 1;
+        setScale(lo);
+        if (!overflows()) {
+          for (let i = 0; i < 5; i++) {
+            const mid = (lo + hi) / 2;
+            setScale(mid);
+            if (overflows()) hi = mid;
+            else lo = mid;
+          }
+          setScale(lo);
+        }
+      }
+      // A slide that fits locks the stage (see `.sw-fits`): the entrance
+      // animation's 14px start offset otherwise lingers as a few px of
+      // scrollable nothing under a slide that needs no scrolling.
+      panel.classList.toggle("sw-fits", !overflows());
+      markMore();
+      for (const [a, at] of resume) a.currentTime = at;
+    };
+
+    stage.scrollTop = 0;
+    fit();
+    window.addEventListener("resize", fit);
+    stage.addEventListener("scroll", markMore, { passive: true });
+    void document.fonts?.ready.then(fit);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", fit);
+      stage.removeEventListener("scroll", markMore);
+      panel.classList.remove("sw-more", "sw-fits");
+    };
+  }, [panelRef, stageRef, slideKey]);
 }
 
 /* ------------------------------------------------------------------ */

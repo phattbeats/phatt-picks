@@ -284,6 +284,25 @@ Not automated yet. The planner does not know the bracket feed topology.
   `scripts/verify-push-ledger.ts` fails if a sender grows a `fired` Set again. To prove a change
   end to end, run `scripts/e2e-pushes.ts` twice (= a restart) against a copy of the DB.
 
+### Wrapped slides must fit the stage; three things that lie about it (PHA-5871)
+
+The deck shell (`StageWrapped.tsx`, `.sw-*` in `globals.css`) fits each slide between the progress
+row and the Back/Next bar: a compact layout for short screens, then `useFitSlide` zooms the card
+down (floor 0.86) by the smallest amount that fits, and only then lets the stage scroll, with a
+fade and chevron over the controls. If you touch it:
+
+- **`.sw-panel > *` sets `position: relative` on every child.** It ties `.tsd-close` on specificity
+  and comes later, so it once pulled the close button into the flow as its own 38px row. Anything
+  absolutely placed in the panel needs a `.sw-panel > .thing` rule of its own.
+- **Measure overflow with the entrance animation finished.** `.sw-enter` starts 14px down and a
+  transformed child counts toward `scrollHeight`, so a slide measured as it mounts always
+  "overflows". The hook finishes the animations, measures, and seeks them back.
+- **Rects inside a zoomed slide are not viewport px in Chrome before 128.** The fit logic reads only
+  the stage's own `scrollHeight`/`clientHeight`. A browser check has to correct for it, as
+  `_pha5871-phone.mjs` in the Vision Quest workspace does.
+
+Check with that script at 390x844 and 375x667: no slide may report text under the controls.
+
 ### Stage discovery moved a stage that had already locked (PHA-5276)
 - **Cause:** the overlay re-read "earliest timed match" from HLTV after the stage started, so as
   the openers finished the stored first match crept to 04:05Z, then 05:00Z, and fantasy stopped
