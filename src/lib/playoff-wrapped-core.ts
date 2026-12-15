@@ -421,7 +421,7 @@ export const SINGAPORE_PLAYOFF_MOMENTS: readonly PlayoffMoment[] = [
     headline: "One round from Stage 3. Then double overtime.",
     figure: "19-17",
     figureCaption: "NAVI over The MongolZ, Nuke, Stage 2 decider",
-    body: "The MongolZ won the first map and had series point on Nuke. NAVI forced overtime, won it in the second one, then took the decider to end the last Asian run at the first Major in Southeast Asia. The team that survived that night played the Grand Final.",
+    body: "The MongolZ won the first map and had series point on Nuke. NAVI forced overtime, won it in the second one, then took the decider to end the last Asian run at the first Major in Southeast Asia.",
     logoPickIds: [12, 122],
   },
   {

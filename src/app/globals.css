@@ -754,8 +754,16 @@ main.shell.with-nav-action { padding-bottom: calc(152px + env(safe-area-inset-bo
   padding-bottom: calc(14px + env(safe-area-inset-bottom));
 }
 .sw-panel > * { position: relative; z-index: 1; }
+/* PHA-5871: the blanket rule above ties `.tsd-close` on specificity and, coming
+   later, used to win — the close button fell into the flow as its own row at
+   the top-left and cost every slide ~38px of height. Pin it back to the
+   corner the dots' top padding already reserves for it. */
+.sw-panel > .tsd-close { position: absolute; z-index: 3; }
 @media (min-width: 560px) {
-  .sw-panel { min-height: 0; height: auto; max-height: 80vh; max-height: 80dvh; padding-bottom: 18px; }
+  /* PHA-5871: was 80dvh, which left a laptop-height window (800px) 120px
+     short on the longer slides. The backdrop pads 24px top and bottom here, so
+     this is the whole space the dialog can have. */
+  .sw-panel { min-height: 0; height: auto; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); padding-bottom: 18px; }
 }
 
 /* Soundtrack + mood toggles, top-left (the close button sits top-right). */
@@ -922,6 +930,46 @@ main.shell.with-nav-action { padding-bottom: calc(152px + env(safe-area-inset-bo
 .sw-kind-outro .sw-headline { font-size: clamp(30px, 9vw, 44px); line-height: 0.9; max-width: 16ch; }
 .sw-kind-standings .sw-figure { color: var(--ink-hi); }
 
+/* PHA-5871: compact deck for short screens (iPhone SE and small Androids,
+   landscape, a browser with its bars showing). The picture gives up the most
+   and the reading text the least; the sheet takes the full visible height.
+   Whatever a slide still overflows by is absorbed by the fit scale that
+   StageWrapped sets on the slide (see useFitSlide), so this block only has to
+   get close, not be exact for every deck. The centred desktop dialog gets the
+   same treatment up to 900px of height: it is 440px wide, so its type sits at
+   the top of every clamp and a laptop window runs out of room first. */
+@media (max-height: 740px), (min-width: 560px) and (max-height: 900px) {
+  .sw-stage { padding: 8px 6px; }
+  .sw-photo { height: 92px; margin-bottom: 10px; }
+  .sw-portrait { height: 128px; margin-bottom: 4px; }
+  .sw-portrait::before { width: 104px; height: 104px; }
+  .sw-brand { height: 40px; margin-bottom: 10px; }
+  .sw-brand.small { height: 28px; margin-bottom: 6px; }
+  .sw-badge { margin: 0 0 6px; }
+  .sw-logos { gap: 12px; margin: 2px 0 8px; }
+  .sw-logo { gap: 12px; }
+  /* TeamLogo sizes itself inline (72px); the compact deck wants 56. */
+  .sw-logos img, .sw-logos .team-mono { width: 56px !important; height: 56px !important; }
+  .sw-vs { font-size: 15px; }
+  .sw-avatar { width: 52px; height: 52px; margin: 2px auto 8px; font-size: 20px; }
+  .sw-figure { font-size: clamp(40px, 13vw, 58px); margin-bottom: 4px; }
+  .sw-figcap { margin-bottom: 8px; line-height: 1.4; }
+  .sw-headline { font-size: 24px; }
+  .sw-kind-intro .sw-headline,
+  .sw-kind-outro .sw-headline { font-size: 28px; }
+  .sw-body { margin-top: 9px; max-width: 36ch; font-size: 14px; line-height: 1.42; }
+  .sw-calledit { margin-top: 10px; padding: 6px 14px; }
+  .sw-cta { min-height: 44px; margin-top: 12px; }
+  .sw-cta.ghost { margin-top: 8px; }
+  .sw-qr { margin-top: 10px; gap: 6px; }
+  .sw-qr img { width: 88px; height: 88px; }
+  .sw-controls { padding-top: 8px; }
+}
+@media (max-height: 740px) and (max-width: 559px) {
+  .sw-panel { max-height: 100vh; max-height: 100dvh; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .sw-dots { margin-bottom: 0; }
+}
+
 /* Footer nav */
 .sw-controls {
   display: flex; align-items: center; justify-content: space-between;
@@ -946,6 +994,21 @@ main.shell.with-nav-action { padding-bottom: calc(152px + env(safe-area-inset-bo
   font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em;
   color: var(--ink-low);
 }
+
+/* PHA-5871: last resort. When a slide is still taller than the stage at the
+   smallest fit scale, the stage scrolls; this fade and chevron over the foot of
+   the stage say so, and go away once the reader reaches the end. */
+.sw-controls::before {
+  content: "\25BE"; position: absolute; left: 0; right: 0; bottom: 100%; height: 34px;
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 1px;
+  font-size: 13px; line-height: 1; color: var(--ink-hi);
+  background: linear-gradient(to bottom, transparent, var(--surf-1) 78%);
+  opacity: 0; transition: opacity 180ms var(--ease); pointer-events: none;
+}
+.sw-panel.sw-more .sw-controls::before { opacity: 1; }
+/* A slide that fits is not scrollable (set by useFitSlide once it has measured
+   the settled slide). Without JS the stage keeps its default overflow-y: auto. */
+.sw-panel.sw-fits .sw-stage { overflow-y: hidden; }
 
 /* Kinetic entrance — a short lift that settles, staggered per element,
    re-fired each slide via the React remount key.
