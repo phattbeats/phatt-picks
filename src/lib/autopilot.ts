@@ -208,16 +208,24 @@ export async function autopilotStatus(eventId: number, nowMs: number = Date.now(
     ].sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level]),
     stories: await stageStories(eventId, sections),
     selfCheck: {
-      lastRunAt: lastRunAtMs === null ? null : new Date(lastRunAtMs).toISOString(),
-      ok: selfCheckOk({ status, lastRunAtMs, uptimeMs: process.uptime() * 1000, nowMs }),
+      lastRunAt: lastRunAt() === null ? null : new Date(lastRunAt()!).toISOString(),
+      ok: selfCheckOk({ status, lastRunAtMs: lastRunAt(), uptimeMs: process.uptime() * 1000, nowMs }),
     },
   };
 }
 
 /** Findings already alerted this process lifetime → when. The cheap first filter; the durable claim decides. */
 const lastAlerted = new Map<string, number>();
-/** When runAutopilotCheck last ran in this process, for the external watch. */
-let lastRunAtMs: number | null = null;
+/**
+ * When runAutopilotCheck last ran in this process, for the external watch.
+ * On `globalThis`, not module state: Next bundles instrumentation.ts (which
+ * runs the check) separately from the route handlers (which read it), so a
+ * module-level `let` would be two variables (same reason as events-core's
+ * stage-facts overlay).
+ */
+const LAST_RUN_KEY = Symbol.for("hotline.autopilot.lastRunAtMs");
+const runStore = globalThis as unknown as Record<symbol, number | undefined>;
+const lastRunAt = (): number | null => runStore[LAST_RUN_KEY] ?? null;
 
 async function ownerPlayerId(): Promise<string | null> {
   const steamId = process.env.OWNER_STEAM_ID?.trim();
@@ -236,7 +244,7 @@ async function ownerPlayerId(): Promise<string | null> {
  * findings. Never throws.
  */
 export async function runAutopilotCheck(eventId: number, nowMs: number = Date.now()): Promise<AutopilotFinding[]> {
-  lastRunAtMs = nowMs;
+  runStore[LAST_RUN_KEY] = nowMs;
   try {
     const status = await autopilotStatus(eventId, nowMs);
     if (!status || status.status === "archived") return [];
