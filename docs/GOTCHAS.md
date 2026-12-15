@@ -280,6 +280,9 @@ Not automated yet. The planner does not know the bracket feed topology.
 - **Fixed (PHA-5858):** every scheduled one-shot push claims a row in the push ledger
   (`src/lib/push-ledger.ts`, `claimOnce`, SourceState keys like `stage-end-push:27:113`) before
   it fans out, and a moment first seen more than 2 days late is recorded without a push.
+- **Also fixed (PHA-5863):** the autopilot's owner alerts re-sent every finding once per restart
+  (an in-process `lastAlerted` map). They now claim a repeating slot, `claimEvery(key, 12h)`
+  (`autopilot-alert:<event>:<code>:<section>`), so a deploy doesn't re-page the owner.
 - **Rule:** a push that must fire once needs a **durable** claim, never module state.
   `scripts/verify-push-ledger.ts` fails if a sender grows a `fired` Set again. To prove a change
   end to end, run `scripts/e2e-pushes.ts` twice (= a restart) against a copy of the DB.

@@ -137,9 +137,17 @@ check(
 console.log("\nstale-watchdog — wired into the live tick");
 
 const outcomes = read("src/lib/outcomes.ts");
+// The watchdog's I/O lives in stale-results.ts since PHA-5863, shared with the
+// autopilot's `results-stale` finding.
+const staleIo = read("src/lib/stale-results.ts");
 check(
   "refreshLiveResultsTick runs the watchdog after the oracle + bridge",
-  /bridgeSwissOutcomes\(eventId, nowMs\)[\s\S]*detectStalePlayoffOutcomes\(/.test(outcomes),
+  /bridgeSwissOutcomes\(eventId, nowMs\)[\s\S]*stalePlayoffSections\(eventId, nowMs\)/.test(outcomes) &&
+    /detectStalePlayoffOutcomes\(/.test(staleIo),
+);
+check(
+  "the autopilot self-check reads the same watchdog",
+  /stalePlayoffSections\(eventId, nowMs\)/.test(read("src/lib/autopilot.ts")),
 );
 check("tick returns a stale count", /return \{ eventId, ingested, resolved, stale \}/.test(outcomes));
 check(
@@ -148,7 +156,7 @@ check(
 );
 check(
   "watchdog counts DISTINCT resolved groups per section",
-  /groupsBySection[\s\S]*set\.add\(r\.groupId\)/.test(outcomes),
+  /groupsBySection[\s\S]*set\.add\(r\.groupId\)/.test(staleIo),
 );
 
 const instrumentation = read("src/instrumentation.ts");

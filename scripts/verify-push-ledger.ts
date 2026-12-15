@@ -22,7 +22,9 @@ import { fileURLToPath } from "node:url";
 import {
   PUSH_RECENCY_MS,
   announcementPushKey,
+  autopilotAlertKey,
   coinPushKey,
+  litUpPushKey,
   freshEnoughToPush,
   prelockPushKey,
   recapPushKey,
@@ -44,6 +46,7 @@ const keys = [
   stageEndPushKey(27, 113), stageEndPushKey(27, 112), stageEndPushKey(26, 113),
   recapPushKey(27, 113), announcementPushKey("teams-locked-singapore"), coinPushKey(27),
   prelockPushKey(27, 114, 1), prelockPushKey(27, 114, 2),
+  autopilotAlertKey(27, "results-stale:114"), autopilotAlertKey(27, "results-stale:115"), litUpPushKey(27, 113),
 ];
 check("keys are distinct across kind, event, stage and id", new Set(keys).size === keys.length);
 check("stage-end key shape", stageEndPushKey(27, 113) === "stage-end-push:27:113");
@@ -71,9 +74,18 @@ for (const [file, claim] of senders) {
   check(`${file}: claims through the shared ledger`, claim.test(src) && /from "@\/lib\/push-ledger"/.test(src));
   check(`${file}: no in-process "already sent" set`, !/const fired\b/.test(src) && !/new Set<(number|string)>\(\)/.test(src.replace(/\/\/.*$/gm, "")));
 }
+{
+  // PHA-5863: the autopilot's owner alerts and lit-up notices go through the same ledger.
+  const src = read("src/lib/autopilot.ts");
+  check("autopilot: alerts claim a durable 12h slot before pushing", /claimEvery\(autopilotAlertKey\(/.test(src));
+  check("autopilot: lit-up notices claim once", /claimOnce\(litUpPushKey\(/.test(src));
+}
 const ledger = read("src/lib/push-ledger.ts");
 check("the claim is a single INSERT OR IGNORE (first caller wins, errors mean don't send)",
   /INSERT OR IGNORE INTO "SourceState"/.test(ledger) && /return inserted > 0/.test(ledger) && /catch \{\s*return false;/.test(ledger));
+
+check("claimEvery bumps only a row older than the cutoff, else loses on the unique create",
+  /updateMany\(\{\s*where: \{ source: key, lastCallAt: \{ lte:/.test(ledger) && /sourceState\.create/.test(ledger));
 
 console.log(`\nverify-push-ledger: ${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

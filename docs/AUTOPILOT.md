@@ -150,22 +150,43 @@ human surface is a few registry edits, each gated by CI
 | **Dated stage with no HLTV page** (`no-source-before-reveal`, needs-human) | Within 24h of lock with no `sectionSources[id]` | Add the HLTV stage URL. If HLTV makes no sub-event, use the hub page (Cologne's Stage III used hub 8301). |
 | **Lock drift** (`valve-closed-early` / `valve-still-open`, warn) | Valve closed before our time, or was still open 45 min after it | Correct `lockSchedule[id]`. Picks are already frozen by Valve's flag either way. |
 | **Spotlight odds** (`odds-unauthored`, info, optional) | The quarterfinals are seeded | Add that event's matchups to `PLAYOFF_MARKET_SLUGS_BY_EVENT[eventId]` in `spotlight-odds-core.ts`. Never re-use another event's entries: pickids collide across Majors. |
+| **Results overdue** (`results-stale`, warn) | A playoff round has fewer results than games whose start + 6h has passed (the #1273 watchdog, `stale-results.ts`) | Usually nothing: the tick re-polls Valve every 5 min. If it persists, compare Valve's layout with the bracket and read the `[live-tick] STALE` log (section 7). |
+| **Stage Wrapped unauthored** (`wrapped-stage-unauthored`, warn) | A Swiss stage is over and `AUTHORED[event][section]` in `stage-wrapped-content.ts` has no moments | Author the stage's deck from its derived storylines (`stories` in `/api/autopilot`, or `scripts/story-file.ts`) and pick its photos. See NEXT-MAJOR.md Phase 5. |
+| **Major Wrapped edition empty** (`wrapped-edition-empty`, warn) | The last Swiss stage is over (or a playoff round has locked) and the event's edition in `playoff-wrapped-core.ts` has no photos, moments or team tributes | Author the edition before the Grand Final. |
 | **Roster / world-rank refresh** (not raised; optional) | Weekly HLTV ranking | `scripts/gather-team-stats.ts`, bump `TEAM_STATS_AS_OF`. "Last 5" is already live. |
 
-**Wrapped content is not watched by the self-check yet.** The offline guard is
-`scripts/check-wrapped-readiness.ts --event <id>`: it exits 1 when a finished Swiss
-stage has no authored Stage Wrapped, or when the Major has reached the playoffs with
-an empty Major Wrapped edition. Run it at each stage end. Putting the same rule into
-the self-check is proposed in PHA-5863 and waits for Brandon.
+The two Wrapped findings (PHA-5863, `wrapped-readiness-core.ts`) are `warn`
+since 2026-12-15 (Brandon's yes): they push the owner the day a Swiss stage
+ends with no deck, and when the playoffs arrive with an empty edition. Once
+the Grand Final is decided they drop back to `info` (`wrappedFindingLevel`):
+a missing deck is history by then, and the event stays live 48h before it
+archives. Set
+`WRAPPED_FINDING_LEVEL` in `autopilot-core.ts` back to `"info"` to list them
+without a push. The offline check is `scripts/check-wrapped-readiness.ts`
+(exit 1 when not ready).
+
+**A stage that discovery dates gets one push** (PHA-5863): "Stage III is dated
+from HLTV: picks lock …", once per section ever, while the stage is still
+ahead (an upcoming or live event). A hand-committed lock gets none: you
+committed it. So silence the day after a draw means "not dated yet", not
+"unknown"; check `/api/autopilot` if a stage you expect stays quiet.
 
 **How the alert reaches you, with no agent involved:**
 1. A log line, `[autopilot] NEEDS-HUMAN undated-stage-next section 113: …`.
 2. A web push to the **owner's** devices (`OWNER_STEAM_ID` plus a push
-   subscription on that player). It repeats every 12h while the gap persists,
-   and once after every restart.
-3. `GET /api/autopilot` returns JSON with the current state and findings. Point
-   any uptime keyword monitor at it, matching on `"needs-human"`, to get paged
-   through whatever channel that monitor uses.
+   subscription on that player), for every `needs-human` and `warn` finding.
+   It repeats every 12h while the gap persists. The 12h slot is a durable
+   `SourceState` row (`autopilot-alert:<event>:<code>:<section>`, push-ledger
+   `claimEvery`), so a restart or redeploy does **not** re-send it.
+3. `GET /api/autopilot` returns JSON with the current state, the findings and
+   `selfCheck: { lastRunAt, ok }`.
+4. **The watch on the watcher:** `.github/workflows/autopilot-watch.yml` reads
+   `/api/autopilot` every 30 minutes from GitHub's runners and fails when the
+   route doesn't answer, or when `selfCheck.ok` is false (a live Major whose
+   self-check hasn't run for 20 minutes, i.e. the in-process ticks have died).
+   A failed scheduled run is a GitHub notification to the account that last
+   edited the workflow. It doesn't fail on findings: those already arrive as
+   pushes (2). Each run's summary lists them.
 
 **Every edit is a commit plus a deploy.** Follow the deploy rules in section 6.
 
@@ -210,29 +231,61 @@ Unchanged rules, Brandon's:
    (`[live-tick]`, `[slow-tick]`, `[fantasy]`, `[autopilot]`, `[prelock]`) and open
    `/api/autopilot`. A manual cache warm is optional now (section 1).
 
+**Content-only deploys are pre-approved during a Major** (Brandon,
+2026-12-15): tell, don't ask. A deploy qualifies when its diff since the
+running image touches only Wrapped content (the `AUTHORED` decks in
+`stage-wrapped-content.ts`, the event's entry in `EDITIONS` in
+`playoff-wrapped-core.ts`, media under `public/wrapped/`, `public/photos/`,
+`public/audio/`) and `docs/**`, with no
+logic, schema or config change. Post the heads-up (what, image tag, rollback
+tag) on the issue and the vps1 pending changelog as you deploy; rules 2–4 still
+apply. Anything else (code, registry, env, schema) still waits for Brandon's OK.
+
 ---
 
 ## 7. Checking it with no agent
 
 ```bash
-curl -s https://hotline.phatt.vip/api/autopilot | jq '{status, phases: [.sections[] | {sectionId, name, phase, seeded, resolved, slots}], findings}'
+curl -s https://hotline.phatt.vip/api/autopilot | jq '{status, phases: [.sections[] | {sectionId, name, phase, lockOrigin, seeded, resolved, slots}], findings, selfCheck}'
 docker logs phatt-picks 2>&1 | grep -E '\[(autopilot|live-tick|slow-tick)\]' | tail -20
 ```
 
+**Read-only logs for the agent** (PHA-5863). The key
+`/paperclip/.ssh/vps1_hotline_logs` is pinned on vps1 to a forced command,
+`/usr/local/bin/hotline-logs` (`restrict`: no shell, no pty, no forwarding). It
+can only run `docker logs --timestamps` on `phatt-picks`, with optional
+`--tail N|all` (default 500), `--since T` and `--until T`; anything else is
+refused. The leading word `logs` keeps ssh from reading the options as its own:
+
+```bash
+ssh -i /paperclip/.ssh/vps1_hotline_logs -o IdentitiesOnly=yes root@100.96.151.36 logs --since 6h --tail all \
+  | grep -E '\[(autopilot|live-tick|stage-discovery|playoff-discovery)\]'
+```
+
+To revoke it, delete the `vision-quest-hotline-logs-PHA-5863` line from
+vps1's `/root/.ssh/authorized_keys` (backup next to it:
+`authorized_keys.bak-pha5863-*`).
+
 `findings` empty, or only `info` entries, means there's nothing to do.
+
+`stories` lists, per Swiss stage with cached HLTV standings, the storylines
+derived from its results (biggest seed-gap upset, 3-0s, 0-3s, favourites out,
+the Cinderella), whether the stage is complete and how many moments its Stage
+Wrapped has authored. These are drafts for the Wrapped author and are never
+shown to players:
+
+```bash
+curl -s https://hotline.phatt.vip/api/autopilot | jq '.stories[] | {name, complete, authoredMoments, storylines: [.storylines[].headline]}'
+```
 
 ---
 
-## 8. Known gaps (as of 2026-12-13, after Singapore)
+## 8. Known gaps (as of 2026-12-15, after Singapore)
 
 Tracked on the PHA-1406 epic. Each one is code, not a missing fact. The
 Singapore run is written up in
 [SINGAPORE-2026-POSTMORTEM.md](SINGAPORE-2026-POSTMORTEM.md).
 
-- **Pushes repeat after every deploy** (PHA-5858, open). The stage-end, recap,
-  announcement and coin-earned pushes dedupe in an in-process Set, so a restart
-  re-sends the latest one ("Stage III is done" went out three times). Until it
-  is fixed, expect one repeat per deploy during a Major.
 - **Playoff discovery has never filled a real bracket.** Singapore's playoff
   times were hand-committed (committed games win), so the PHA-5276 crawl was a
   no-op. The next Major is its first live run. Watch `grep playoff-discovery`
@@ -241,15 +294,20 @@ Singapore run is written up in
   (section 3a, PHA-5276), in HLTV's QF #1..#4 order. Whether that is Valve's
   slot order can only be checked once seeding is known; only the per-slot
   time label depends on it, not the lock or the reminder.
-- **Nothing confirms a discovered stage lit up.** Discovery logs it, and only
-  on vps1. Stage III's lock and source were never checked during Singapore.
-  Read `/api/autopilot` (phase `scheduled` with a `lockAt`) the day after each
-  draw.
 - **crawl4ai runs on RAID** (`CRAWL4AI_URL` over Tailscale). If the container
   stops, every HLTV crawl fails and the bracket freezes on its last cache. On
   2026-11-22 it sat in `Created` after a recreate until it was started by hand.
+  Its restart policy is already `always` (checked 2026-12-15); that covers a
+  crash or reboot, not a container left in `Created`. The autopilot watch
+  doesn't see it either: the symptom is a bracket that stops moving.
 
 Fixed since the last revision: the playoff rounds and seal are event-generic
 (PHA-5275). Wrapped content is keyed by event (PHA-5275), and
-`check-wrapped-readiness.ts` now flags an empty edition or a missing stage deck.
+the `wrapped-*` findings and `check-wrapped-readiness.ts` now flag an empty edition or a missing stage deck.
 Before this, Singapore's empty edition went unnoticed until Grand Final day.
+Since 2026-12-15 (PHA-5863): one-shot pushes and the autopilot's own alerts
+claim a durable ledger, so a deploy no longer repeats a push (PHA-5858); the
+Wrapped findings are `warn`; a stage dated by discovery pushes the owner once;
+overdue playoff results are a `results-stale` finding instead of a log line;
+`autopilot-watch.yml` pages when the self-check stops; and the agent has
+read-only vps1 logs (section 7).

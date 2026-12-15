@@ -12,6 +12,10 @@ export const stageEndPushKey = (eventId: number, sectionId: number) => `stage-en
 export const recapPushKey = (eventId: number, sectionId: number) => `recap-push:${eventId}:${sectionId}`;
 export const announcementPushKey = (id: string) => `announce-push:${id}`;
 export const coinPushKey = (eventId: number) => `coin-push:${eventId}`;
+/** Autopilot owner alerts: one durable row per finding, re-claimable every 12h (PHA-5863). */
+export const autopilotAlertKey = (eventId: number, findingKey: string) => `autopilot-alert:${eventId}:${findingKey}`;
+/** "Discovery dated this stage" owner push, once per section ever (PHA-5863). */
+export const litUpPushKey = (eventId: number, sectionId: number) => `litup-push:${eventId}:${sectionId}`;
 export const prelockPushKey = (eventId: number, sectionId: number, fireAtMs: number) =>
   `prelock-push:${eventId}:${sectionId}:${fireAtMs}`;
 
