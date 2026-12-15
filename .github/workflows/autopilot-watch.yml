@@ -33,7 +33,9 @@ jobs:
           set -u
           body=""
           for attempt in 1 2 3; do
-            if body=$(curl -fsS --max-time 30 "$URL"); then break; fi
+            # A named User-Agent: Cloudflare answers curl's default UA from
+            # GitHub's runners with a JS challenge (403, cf-mitigated: challenge).
+            if body=$(curl -fsS --max-time 30 -A "hotline-autopilot-watch/1.0 (+https://github.com/phattbeats/phatt-picks)" "$URL"); then break; fi
             body=""
             sleep 30
           done
