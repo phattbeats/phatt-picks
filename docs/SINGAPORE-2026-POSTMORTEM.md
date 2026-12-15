@@ -81,32 +81,32 @@ The cause is read from the code and not yet confirmed in prod logs.
 `coin-earned-pushes.ts` each dedupe with an in-process `fired` Set. A restart
 empties the Set, and the latest completed stage is still Stage III, so every
 deploy re-sends the push. It went out on 12-11 twice and on 12-13 once. Fantasy
-pushes don't repeat because they use a durable `claimOnce`. **Status:** not
-fixed as of this writing (PHA-5858 is todo). The fix belongs in those four
-files, using the same durable claim.
+pushes don't repeat because they use a durable `claimOnce`. **Status:** fixed
+in PHA-5858 (merge `00f8c13`): all of them claim the durable push ledger. The
+autopilot's 12h owner alerts had the same flaw (an in-process map) and moved to
+the ledger in PHA-5863.
 
 ## What to automate next
 
-These are proposals for Brandon. None of them are built.
+Proposed to Brandon on 2026-12-13; he picked all but item 6 on 2026-12-15.
+Status as of PHA-5863's follow-up:
 
-1. **Make the push dedupe durable** (PHA-5858). Use `claimOnce` in the four
-   push drivers, so a deploy never re-sends.
-2. **Put the Wrapped readiness check into the autopilot self-check.** This is
-   built and waiting on the `feat/pha-5863-autopilot-wrapped` branch. It adds
-   `wrapped-*` findings and a `stories` block to `/api/autopilot`, first as
-   `info`. Raising them to `warn` then pushes the owner the day a stage ends
-   with no deck, and when the playoffs arrive with an empty edition.
-3. **Add a "lit up" confirmation for discovered stages.** Push the owner once
-   when discovery first sets a stage's lock and source. Silence then means
-   "not yet", not "unknown".
-4. **Make results lag visible without logs.** Surface the stale-playoff
-   watchdog (today only a `[live-tick] STALE` log line on vps1) as an autopilot
-   finding, and point an uptime keyword monitor at `/api/autopilot` matching
-   `"needs-human"`. A 33-hour QF lag then pages someone instead of waiting for
-   an agent's monitor run.
-5. **Give the agent read-only vps1 log access** (`docker logs phatt-picks`)
-   so it can diagnose without asking Brandon to grep.
-6. **Start crawl4ai with a restart policy** (`unless-stopped`) on RAID, so a
-   recreate never leaves it in `Created`.
-7. **Pre-approve stage-day deploys:** a standing window for deploys that touch
-   only content (Wrapped, docs), with Brandon told rather than asked.
+1. **Durable push dedupe** (PHA-5858). Done in PHA-5858: every one-shot push
+   claims `push-ledger`. PHA-5863 put the autopilot's own 12h owner alerts on
+   the same ledger (`claimEvery`), which had the same restart-repeat flaw.
+2. **Wrapped readiness in the self-check.** Merged, and raised to `warn`:
+   the owner is pushed the day a stage ends with no deck, and when the playoffs
+   arrive with an empty edition.
+3. **"Lit up" confirmation for discovered stages.** Built: one owner push per
+   section when discovery dates a stage that hasn't locked yet.
+4. **Results lag visible without logs.** Built: `results-stale` (warn) finding
+   from the same watchdog. Instead of a keyword monitor on `"needs-human"`
+   (which would page every 30 minutes for days on a gap that already pushes the
+   owner), `autopilot-watch.yml` on GitHub Actions fails when the route is down
+   or the self-check has stopped running, which no in-app push can report.
+5. **Read-only vps1 logs for the agent.** Done: a forced-command SSH key that
+   can only run `docker logs phatt-picks` (AUTOPILOT.md section 7).
+6. **crawl4ai restart policy on RAID.** Not picked. It is already `always`
+   (checked 2026-12-15); the 11-22 failure was a container left in `Created`.
+7. **Content-only deploys pre-approved during a Major.** Recorded in
+   AUTOPILOT.md section 6: tell, don't ask.

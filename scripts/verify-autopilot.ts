@@ -12,8 +12,14 @@ import {
   autopilotFindings,
   findingsToAlert,
   findingKey,
+  litUpNotices,
   sectionPhase,
+  selfCheckOk,
+  staleResultsFindings,
+  wrappedFindingLevel,
+  WRAPPED_FINDING_LEVEL,
   ALERT_REPEAT_MS,
+  SELF_CHECK_STALE_MS,
   VALVE_LOCK_SLACK_MS,
   type SectionSnapshot,
 } from "../src/lib/autopilot-core.ts";
@@ -198,6 +204,57 @@ console.log("\nautopilot - re-alert policy");
   const seen = new Map([[findingKey(first[0]), now]]);
   check("silent inside 12h", findingsToAlert(findings, seen, now + ALERT_REPEAT_MS - 1).length === 0);
   check("re-alerts at 12h while it persists", findingsToAlert(findings, seen, now + ALERT_REPEAT_MS).length === 1);
+}
+
+console.log("\nautopilot - discovery lit-up notice (PHA-5863)");
+{
+  const sec = singapore({
+    112: { lockOrigin: "committed" },
+    113: { lockAt: "2026-12-03T11:00:00Z", lockOrigin: "discovered", hasSource: true },
+  });
+  const n = litUpNotices(sec, at("2026-11-30T12:00:00Z"));
+  check("a discovered, not-yet-locked stage gets one notice", n.length === 1 && n[0].sectionId === 113);
+  check("the notice names the lock and the source", n[0]?.message.includes("2026-12-03T11:00:00Z") && n[0]?.message.includes("live standings"));
+  check("a committed lock never notifies", !litUpNotices(sec, at("2026-11-27T12:00:00Z")).some((x) => x.sectionId === 112));
+  check("once the stage is underway it is too late to announce", litUpNotices(sec, at("2026-12-03T12:00:00Z")).length === 0);
+  check("unknown origin (old fixtures) never notifies", litUpNotices(singapore({ 113: { lockAt: "2026-12-03T11:00:00Z" } }), at("2026-11-30T12:00:00Z")).length === 0);
+  const po = singapore({ 114: { lockAt: "2026-12-10T08:00:00Z", lockOrigin: "discovered" } });
+  check("a discovered playoff round notifies too", litUpNotices(po, at("2026-12-05T00:00:00Z")).some((x) => x.sectionId === 114));
+}
+
+console.log("\nautopilot - stale results as a finding (PHA-5863)");
+{
+  const f = staleResultsFindings(
+    [{ sectionId: 114, expectedDone: 2, resolved: 0, missing: 2, overdueByMs: 3 * 3_600_000 }],
+    (id) => (id === 114 ? "Quarterfinals" : "?"),
+  );
+  check("one warn per overdue round", f.length === 1 && f[0].level === "warn" && f[0].code === "results-stale" && f[0].sectionId === 114);
+  check("names the round, the count and the lag", f[0].message.startsWith("Quarterfinals: 2 results overdue") && f[0].message.includes("3h"));
+  check("warn alerts on first sight", findingsToAlert(f, new Map(), 0).length === 1);
+  check("nothing overdue → no finding", staleResultsFindings([], () => "").length === 0);
+}
+
+console.log("\nautopilot - Wrapped findings level (PHA-5863)");
+{
+  const running = singapore({ 113: { lockAt: "2026-12-03T11:00:00Z", resolved: 10 }, 114: { lockAt: "2026-12-10T09:00:00Z" } });
+  check("the Wrapped findings push (warn) while the Major runs", WRAPPED_FINDING_LEVEL === "warn" && wrappedFindingLevel(running, at("2026-12-10T10:00:00Z")) === "warn");
+  const done = singapore({
+    111: { resolved: 10 }, 112: { resolved: 10 }, 113: { lockAt: "2026-12-03T11:00:00Z", resolved: 10 },
+    114: { lockAt: "2026-12-10T09:00:00Z", resolved: 4 }, 115: { lockAt: "2026-12-12T09:00:00Z", resolved: 2 },
+    116: { lockAt: "2026-12-13T10:00:00Z", resolved: 1 },
+  });
+  check("after the Grand Final is decided they drop to info (no pushes in the 48h before archive)", wrappedFindingLevel(done, at("2026-12-14T00:00:00Z")) === "info");
+}
+
+console.log("\nautopilot - self-check heartbeat (PHA-5863)");
+{
+  const now = at("2026-12-10T12:00:00Z");
+  const up = SELF_CHECK_STALE_MS + 60_000;
+  check("live, ran 5 min ago → ok", selfCheckOk({ status: "live", lastRunAtMs: now - 5 * 60_000, uptimeMs: up, nowMs: now }));
+  check("live, last ran 25 min ago → not ok", !selfCheckOk({ status: "live", lastRunAtMs: now - 25 * 60_000, uptimeMs: up, nowMs: now }));
+  check("live, never ran after the boot grace → not ok", !selfCheckOk({ status: "live", lastRunAtMs: null, uptimeMs: up, nowMs: now }));
+  check("fresh boot, not run yet → ok", selfCheckOk({ status: "live", lastRunAtMs: null, uptimeMs: 60_000, nowMs: now }));
+  check("archived → always ok", selfCheckOk({ status: "archived", lastRunAtMs: null, uptimeMs: up, nowMs: now }));
 }
 
 console.log(`\nautopilot: ${pass} passed, ${fail} failed`);

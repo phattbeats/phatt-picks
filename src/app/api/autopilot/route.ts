@@ -5,8 +5,10 @@
  * revealed / live / decided), the committed lock + window + source, Valve's
  * live seeding and lock flag, the resolved-slot count, and the findings that
  * need a human. Open: it carries only committed schedule data and public
- * results, no player data. Point an uptime keyword check at `"needs-human"`
- * to page on a config gap without any agent in the loop. See docs/AUTOPILOT.md.
+ * results, no player data. Findings that need a human already push the owner
+ * from the self-check; `selfCheck.ok` says that self-check is still running,
+ * and .github/workflows/autopilot-watch.yml fails when it isn't (or the route
+ * is down). See docs/AUTOPILOT.md.
  */
 import { NextResponse } from "next/server";
 import { autopilotStatus } from "@/lib/autopilot";

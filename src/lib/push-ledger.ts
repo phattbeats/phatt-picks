@@ -30,3 +30,25 @@ export async function claimOnce(key: string): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Claim a repeating key: true for the first caller ever, then again only once
+ * `intervalMs` has passed since the last successful claim (PHA-5863, the
+ * autopilot's 12h re-alert). Each step is one atomic statement, so two callers
+ * can't both win: the bump only matches a row older than the cutoff, and the
+ * create loses on the unique `source` when the row exists. False on any error.
+ */
+export async function claimEvery(key: string, intervalMs: number, nowMs: number = Date.now()): Promise<boolean> {
+  const now = new Date(nowMs);
+  try {
+    const bumped = await prisma.sourceState.updateMany({
+      where: { source: key, lastCallAt: { lte: new Date(nowMs - intervalMs) } },
+      data: { lastCallAt: now },
+    });
+    if (bumped.count > 0) return true;
+    await prisma.sourceState.create({ data: { source: key, lastCallAt: now } });
+    return true;
+  } catch {
+    return false;
+  }
+}

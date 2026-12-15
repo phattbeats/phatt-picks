@@ -1,0 +1,50 @@
+name: Autopilot watch
+
+# Watches the watcher (PHA-5863). The in-process self-check pushes the owner
+# for every finding that needs a human, but it can't tell anyone when the app
+# itself is down or its ticks have died. This job reads GET /api/autopilot from
+# outside both boxes and fails when:
+#   - the route doesn't answer 200 with JSON, or
+#   - `selfCheck.ok` is false (a live Major whose self-check hasn't run in 20 min).
+# A failed scheduled run notifies the account that last edited this file
+# (GitHub's own email/mobile notification). Findings are printed to the run
+# summary, never failed on: they already reach the owner as pushes.
+# Off-Major `selfCheck.ok` is always true, so the job stays green.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: autopilot-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read /api/autopilot
+        env:
+          URL: https://hotline.phatt.vip/api/autopilot
+        run: |
+          set -u
+          body=""
+          for attempt in 1 2 3; do
+            if body=$(curl -fsS --max-time 30 "$URL"); then break; fi
+            body=""
+            sleep 30
+          done
+          if [ -z "$body" ]; then
+            echo "::error::$URL did not answer 200 after 3 tries"
+            exit 1
+          fi
+          echo "$body" | jq -r '"### \(.name) (\(.status)) at \(.now)\n\nself-check: last run \(.selfCheck.lastRunAt // "never"), ok=\(.selfCheck.ok | tostring)\n\n| level | code | section | message |\n|---|---|---|---|", (.findings[] | "| \(.level) | \(.code) | \(.sectionId) | \(.message) |")' >> "$GITHUB_STEP_SUMMARY"
+          # An image older than PHA-5863 has no selfCheck block: reachable is all we can say.
+          if [ "$(echo "$body" | jq -r 'if .selfCheck == null then true else .selfCheck.ok end')" != "true" ]; then
+            echo "::error::The autopilot self-check has not run recently (lastRunAt=$(echo "$body" | jq -r '.selfCheck.lastRunAt')). The in-process ticks may be dead: check docker logs phatt-picks on vps1."
+            exit 1
+          fi
+          echo "ok"

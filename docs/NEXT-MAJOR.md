@@ -212,9 +212,11 @@ Run their verifiers: `verify-regions.ts`, `verify-team-stats.ts`, `verify-m6-log
 > times from the hub's match list (PHA-5276). Playoff discovery has not run a
 > real fill yet, because Singapore's times were hand-committed. Committing a stage's time
 > by hand is now the fallback, and the autopilot self-check pushes the owner
-> when it is due. What stays manual per stage: confirming a discovered stage lit
-> up (read `/api/autopilot` the day after each draw), the deploy OK, and the
-> Wrapped content (Phase 5). [AUTOPILOT.md](AUTOPILOT.md) is the full map. The
+> when it is due. Since PHA-5863 it also pushes the owner once when discovery
+> dates a stage ("Stage III is dated from HLTV …"), so a quiet day after a draw
+> means "not dated yet". What stays manual per stage: the deploy OK (content-only
+> deploys are tell-don't-ask, AUTOPILOT.md section 6), the HLTV-vs-Valve playoff
+> slot order, and the Wrapped content (Phase 5). [AUTOPILOT.md](AUTOPILOT.md) is the full map. The
 > steps below are what to check if something looks wrong.
 
 Once live, each stage start is a small recurring routine:
@@ -266,8 +268,12 @@ slides of the Major Wrapped derive themselves from the bracket
 - The guard: `scripts/check-wrapped-readiness.ts --event <id>` exits 1 when
   a finished stage has no deck, or the playoffs have arrived with an empty
   edition. Run it at each stage end and before every deploy during a Major.
-  Live, the self-check lists the same gaps as `wrapped-stage-unauthored` /
-  `wrapped-edition-empty` findings (AUTOPILOT.md section 4).
+  Live, the self-check raises the same gaps as `wrapped-stage-unauthored` /
+  `wrapped-edition-empty` findings at `warn`, which pushes the owner the day a
+  stage ends with no deck (AUTOPILOT.md section 4).
+- Deploying the Wrapped is pre-approved during a Major (Brandon, 2026-12-15):
+  a deploy whose diff is only Wrapped content and docs goes out with a
+  heads-up, not a request. The exact file list is in AUTOPILOT.md section 6.
 - Rules are pinned by `verify-wrapped-readiness.ts` and `verify-swiss-storylines.ts`.
 
 ---

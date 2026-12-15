@@ -10,18 +10,25 @@
  */
 
 import { prisma } from "./db";
-import { getEventConfig, sectionsInPlayOrder, type EventConfig } from "./events-core";
+import { BASE_EVENTS, getEventConfig, sectionsInPlayOrder, type EventConfig } from "./events-core";
 import { resolveEffectiveStatusById } from "./event-freeze";
 import { getEffectiveLayout } from "./layout-state";
 import { sendPushToPlayer } from "./notify";
+import { claimEvery, claimOnce } from "./push-ledger";
+import { autopilotAlertKey, litUpPushKey } from "./push-ledger-core";
+import { stalePlayoffSections } from "./stale-results";
 import { marketSlugsFor } from "./spotlight-odds-core";
 import {
   autopilotFindings,
   findingKey,
   findingsToAlert,
   isLocked,
+  litUpNotices,
   sectionPhase,
-  WRAPPED_FINDING_LEVEL,
+  selfCheckOk,
+  staleResultsFindings,
+  ALERT_REPEAT_MS,
+  wrappedFindingLevel,
   type AutopilotFinding,
   type SectionPhase,
   type SectionSnapshot,
@@ -46,6 +53,13 @@ export interface AutopilotStatus {
    * authored yet. Drafts for the Wrapped author, never shown to players.
    */
   stories: StageStories[];
+  /**
+   * The self-check's heartbeat (PHA-5863). `ok` is false only while the event
+   * is live and the in-process self-check hasn't run for 20 minutes, i.e. the
+   * ticks are dead behind a server that still answers. The external watch
+   * (.github/workflows/autopilot-watch.yml) fails on it.
+   */
+  selfCheck: { lastRunAt: string | null; ok: boolean };
 }
 
 export interface StageStories {
@@ -117,6 +131,14 @@ function committedLock(event: EventConfig, sectionId: number): string | null {
   return games.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b));
 }
 
+/** Whether a section's effective lock was hand-committed or discovered from HLTV (the overlay). */
+function lockOrigin(eventId: number, effective: EventConfig, sectionId: number): "committed" | "discovered" | null {
+  const lock = committedLock(effective, sectionId);
+  if (lock === null) return null;
+  const base = BASE_EVENTS[eventId];
+  return base && committedLock(base, sectionId) === lock ? "committed" : "discovered";
+}
+
 /** Build the per-section snapshot for an event. Degrades to committed-only data on any DB miss. */
 export async function snapshotSections(eventId: number): Promise<SectionSnapshot[]> {
   const event = getEventConfig(eventId);
@@ -142,6 +164,7 @@ export async function snapshotSections(eventId: number): Promise<SectionSnapshot
       lockAt: committedLock(event, sectionId),
       window: event.matchWindows[sectionId] ?? null,
       hasSource: sectionId in event.sectionSources,
+      lockOrigin: lockOrigin(eventId, event, sectionId),
       seeded: teams.filter((t) => Number(t.pickid) > 0).length,
       teamSlots: teams.length,
       valveOpen: live && groups.length > 0 ? groups.every((g) => g.picks_allowed !== false) : null,
@@ -157,11 +180,17 @@ export async function autopilotStatus(eventId: number, nowMs: number = Date.now(
   if (!event) return null;
   const sections = await snapshotSections(eventId);
   const status = (await resolveEffectiveStatusById(eventId, nowMs).catch(() => null)) ?? event.status;
+  const wrappedLevel = wrappedFindingLevel(sections, nowMs);
   const wrappedFindings: AutopilotFinding[] = wrappedReadinessGaps({
     eventName: event.name,
     sections: readinessSections(eventId, sections, nowMs),
     edition: editionCounts(eventId),
-  }).map((g) => ({ level: WRAPPED_FINDING_LEVEL, code: g.code, sectionId: g.sectionId, message: g.message }));
+  }).map((g) => ({ level: wrappedLevel, code: g.code, sectionId: g.sectionId, message: g.message }));
+  const names = new Map(sections.map((s) => [s.sectionId, s.name]));
+  const staleFindings = staleResultsFindings(
+    await stalePlayoffSections(eventId, nowMs).catch(() => []),
+    (id) => names.get(id) ?? `Section ${id}`,
+  );
   return {
     eventId,
     name: event.name,
@@ -174,14 +203,21 @@ export async function autopilotStatus(eventId: number, nowMs: number = Date.now(
         nowMs,
         marketsAuthored: Object.keys(marketSlugsFor(eventId)).length,
       }),
+      ...staleFindings,
       ...wrappedFindings,
     ].sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level]),
     stories: await stageStories(eventId, sections),
+    selfCheck: {
+      lastRunAt: lastRunAtMs === null ? null : new Date(lastRunAtMs).toISOString(),
+      ok: selfCheckOk({ status, lastRunAtMs, uptimeMs: process.uptime() * 1000, nowMs }),
+    },
   };
 }
 
-/** Findings already alerted this process lifetime → when. */
+/** Findings already alerted this process lifetime → when. The cheap first filter; the durable claim decides. */
 const lastAlerted = new Map<string, number>();
+/** When runAutopilotCheck last ran in this process, for the external watch. */
+let lastRunAtMs: number | null = null;
 
 async function ownerPlayerId(): Promise<string | null> {
   const steamId = process.env.OWNER_STEAM_ID?.trim();
@@ -191,20 +227,41 @@ async function ownerPlayerId(): Promise<string | null> {
 }
 
 /**
- * The tick's self-check. Only runs for a live event (an archived or not-yet-live
- * Major has nothing to run). Logs every finding that alerts and pushes it to
- * the owner when OWNER_STEAM_ID + push are configured. Returns the alerted
+ * The tick's self-check. Logs every finding that alerts and pushes it to the
+ * owner when OWNER_STEAM_ID + push are configured; findings only alert for a
+ * live event (an archived Major has nothing to run). Each push first claims a
+ * durable 12h slot (push-ledger), so a redeploy never re-sends one (the
+ * PHA-5858 class). Also pushes once per section when discovery dates a stage
+ * (`litUpNotices`), for an upcoming or live event. Returns the alerted
  * findings. Never throws.
  */
 export async function runAutopilotCheck(eventId: number, nowMs: number = Date.now()): Promise<AutopilotFinding[]> {
+  lastRunAtMs = nowMs;
   try {
     const status = await autopilotStatus(eventId, nowMs);
-    if (!status || status.status !== "live") return [];
-    const due = findingsToAlert(status.findings, lastAlerted, nowMs);
-    if (due.length === 0) return [];
+    if (!status || status.status === "archived") return [];
     const owner = await ownerPlayerId();
+
+    for (const n of litUpNotices(status.sections, nowMs)) {
+      if (!(await claimOnce(litUpPushKey(eventId, n.sectionId)))) continue;
+      console.log(`[autopilot] LIT-UP section ${n.sectionId}: ${n.message}`);
+      if (owner) {
+        await sendPushToPlayer(owner, {
+          title: "HOTLINE stage dated",
+          body: n.message,
+          url: "/api/autopilot",
+          tag: `autopilot:litup:${n.sectionId}`,
+        }).catch(() => undefined);
+      }
+    }
+
+    if (status.status !== "live") return [];
+    const due = findingsToAlert(status.findings, lastAlerted, nowMs);
+    const alerted: AutopilotFinding[] = [];
     for (const f of due) {
       lastAlerted.set(findingKey(f), nowMs);
+      if (!(await claimEvery(autopilotAlertKey(eventId, findingKey(f)), ALERT_REPEAT_MS, nowMs))) continue;
+      alerted.push(f);
       console.warn(`[autopilot] ${f.level.toUpperCase()} ${f.code} section ${f.sectionId}: ${f.message}`);
       if (owner) {
         await sendPushToPlayer(owner, {
@@ -215,7 +272,7 @@ export async function runAutopilotCheck(eventId: number, nowMs: number = Date.no
         }).catch(() => undefined);
       }
     }
-    return due;
+    return alerted;
   } catch (err) {
     console.error("[autopilot] check failed (non-fatal):", err);
     return [];

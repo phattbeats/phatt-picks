@@ -53,6 +53,12 @@ export interface SectionSnapshot {
   resolved: number;
   /** Pick slots in the section. */
   slots: number;
+  /**
+   * Where `lockAt` came from (PHA-5863): hand-committed in events-core, or
+   * discovered from HLTV by the stage/playoff discovery overlay. Null when
+   * undated. Optional so older fixtures read as "unknown".
+   */
+  lockOrigin?: "committed" | "discovered" | null;
 }
 
 export type FindingLevel = "needs-human" | "warn" | "info";
@@ -68,7 +74,8 @@ export interface AutopilotFinding {
     | "valve-still-open"
     | "odds-unauthored"
     | "wrapped-stage-unauthored"
-    | "wrapped-edition-empty";
+    | "wrapped-edition-empty"
+    | "results-stale";
   sectionId: number;
   message: string;
 }
@@ -227,18 +234,106 @@ export function autopilotFindings(input: {
 
 /**
  * Wrapped readiness (PHA-5863, wrapped-readiness-core.ts) rides the same
- * findings list. It is `info` for now: shown at GET /api/autopilot, never
- * logged or pushed. Raising it to "warn" makes the self-check push the owner
- * (once, then every 12h) when a Swiss stage ends with no authored Stage Wrapped
- * or the playoffs arrive with an empty Major Wrapped edition. That is a live
- * behaviour change and waits for Brandon's yes.
+ * findings list as `warn` (Brandon's yes, 2026-12-15): the self-check pushes the
+ * owner (once, then every 12h) when a Swiss stage ends with no authored Stage
+ * Wrapped or the playoffs arrive with an empty Major Wrapped edition. Set it
+ * back to "info" to show them at GET /api/autopilot without a push.
  */
-export const WRAPPED_FINDING_LEVEL: FindingLevel = "info";
+export const WRAPPED_FINDING_LEVEL: FindingLevel = "warn";
+
+/**
+ * The level the Wrapped findings carry right now: WRAPPED_FINDING_LEVEL while
+ * the Major is running, `info` once its last section (the Grand Final) is
+ * decided. After the final a missing deck is history, not a task, and the
+ * event stays live for 48h before it archives; without this the owner would be
+ * pushed about it twice a day until then.
+ */
+export function wrappedFindingLevel(sections: readonly SectionSnapshot[], nowMs: number): FindingLevel {
+  const last = sections[sections.length - 1];
+  return last && sectionPhase(last, nowMs) === "decided" ? "info" : WRAPPED_FINDING_LEVEL;
+}
+
+/** One overdue playoff round, as the live tick's stale-outcome watchdog reports it (outcomes-core). */
+export interface StaleRound {
+  sectionId: number;
+  expectedDone: number;
+  resolved: number;
+  missing: number;
+  overdueByMs: number;
+}
+
+/**
+ * The stale-results watchdog as a finding (PHA-5863). Before this it was only a
+ * `[live-tick] STALE` log line on vps1, so a stuck result was invisible without
+ * log access. `warn`: the owner gets a push, re-sent every 12h while it persists.
+ */
+export function staleResultsFindings(
+  stale: readonly StaleRound[],
+  sectionName: (sectionId: number) => string,
+): AutopilotFinding[] {
+  return stale.map((s) => ({
+    level: "warn",
+    code: "results-stale",
+    sectionId: s.sectionId,
+    message:
+      `${sectionName(s.sectionId)}: ${s.missing} result${s.missing === 1 ? "" : "s"} overdue ` +
+      `(${s.resolved}/${s.expectedDone} resolved, the earliest ${Math.round(s.overdueByMs / 3_600_000)}h past its deadline). ` +
+      `The tick re-polls Valve every 5 min; check Valve's layout and the [live-tick] log.`,
+  }));
+}
+
+/**
+ * Stages that discovery has just lit up (PHA-5863): the lock came from HLTV,
+ * not a commit, and the stage hasn't locked yet. The self-check pushes the
+ * owner once per section (durable claim), so silence means "not yet" instead
+ * of "unknown". A stage already underway or decided gets no notice, so the
+ * first deploy mid-Major doesn't announce stages that are long past.
+ */
+export function litUpNotices(
+  sections: readonly SectionSnapshot[],
+  nowMs: number,
+): { sectionId: number; message: string }[] {
+  return sections
+    .filter((s) => s.lockOrigin === "discovered" && s.lockAt !== null)
+    .filter((s) => {
+      const p = sectionPhase(s, nowMs);
+      return p === "scheduled" || p === "revealed";
+    })
+    .map((s) => ({
+      sectionId: s.sectionId,
+      message:
+        `${s.name} is dated from HLTV: picks lock ${s.lockAt}` +
+        (s.kind === "swiss" ? (s.hasSource ? ", live standings from its stage page." : ", no HLTV source yet.") : ".") +
+        " Countdown, reveal and reminders are on. Check it at /api/autopilot.",
+    }));
+}
+
+/**
+ * The self-check's own heartbeat, for the external watch on GET /api/autopilot
+ * (.github/workflows/autopilot-watch.yml). A live event whose self-check hasn't
+ * run within SELF_CHECK_STALE_MS means the in-process ticks are dead even
+ * though the server answers. A fresh boot gets the same grace before its first
+ * run. Off-Major (not live) it is always ok.
+ */
+export const SELF_CHECK_STALE_MS = 20 * 60_000;
+
+export function selfCheckOk(input: {
+  status: string;
+  lastRunAtMs: number | null;
+  uptimeMs: number;
+  nowMs: number;
+}): boolean {
+  if (input.status !== "live") return true;
+  if (input.uptimeMs < SELF_CHECK_STALE_MS) return true;
+  return input.lastRunAtMs !== null && input.nowMs - input.lastRunAtMs < SELF_CHECK_STALE_MS;
+}
 
 /**
  * Re-alert policy: a finding alerts when first seen and again every
  * `ALERT_REPEAT_MS` while it persists; info never alerts. Pure so the dedupe is
- * provable; the caller owns the `lastAlerted` map (per process).
+ * provable; the caller owns the `lastAlerted` map (per process). The map is
+ * only the cheap first filter: the push itself also claims a durable 12h slot
+ * (push-ledger `claimEvery`), so a redeploy doesn't re-send (PHA-5863).
  */
 export const ALERT_REPEAT_MS = 12 * 60 * 60_000;
 

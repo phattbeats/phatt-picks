@@ -22,8 +22,6 @@ import {
   normalizeOutcomes,
   pickLockedUnresolvedSlots,
   resolveOutcomesFromLayout,
-  detectStalePlayoffOutcomes,
-  PLAYOFF_RESOLVE_GRACE_MS,
   CONFIRMED_OUTCOMES,
   type NormalizedOutcome,
   type RawResolvedSlot,
@@ -43,13 +41,13 @@ import {
   standingsSectionIds,
 } from "./swiss-results";
 import { loadStageFacts } from "./stage-discovery";
+import { stalePlayoffSections } from "./stale-results";
 import { bracketMatchRecords, bracketTerminalRecords } from "./swiss-bracket-core";
 import { deriveClinchedSlots, findContradictedSlots } from "./swiss-clinch-core";
 import { bucketSwissSlots, isSwissSection } from "./swiss-bucket-core";
 import {
   isLockTimePassed,
   isWithinRefreshWindow,
-  playoffSectionIds,
 } from "./lock-schedule-core";
 import { getEventConfig } from "./events-core";
 
@@ -547,39 +545,18 @@ export async function refreshLiveResultsTick(
   // the logs (and on the returned tick) instead of hidden. Best-effort: never throws.
   let stale = 0;
   try {
-    const eventPlayoffSchedule = getEventConfig(eventId)?.playoffSchedule;
-    const playoffSections = [...playoffSectionIds(eventPlayoffSchedule)];
-    if (playoffSections.length > 0) {
-      const rows = await prisma.stageOutcome.findMany({
-        where: { eventId, sectionId: { in: playoffSections } },
-        select: { sectionId: true, groupId: true },
-      });
-      const groupsBySection = new Map<number, Set<number>>();
-      for (const r of rows) {
-        const set = groupsBySection.get(r.sectionId) ?? new Set<number>();
-        set.add(r.groupId);
-        groupsBySection.set(r.sectionId, set);
-      }
-      const resolvedCounts = new Map<number, number>();
-      for (const [sectionId, set] of groupsBySection) resolvedCounts.set(sectionId, set.size);
-      const staleSections = detectStalePlayoffOutcomes(
-        eventPlayoffSchedule ?? {},
-        resolvedCounts,
-        nowMs,
-        PLAYOFF_RESOLVE_GRACE_MS,
+    const staleSections = await stalePlayoffSections(eventId, nowMs);
+    stale = staleSections.reduce((n, s) => n + s.missing, 0);
+    if (staleSections.length > 0) {
+      console.warn(
+        "[live-tick] STALE playoff outcomes — re-poked the Valve oracle but these matches are overdue: " +
+          staleSections
+            .map(
+              (s) =>
+                `section ${s.sectionId} ${s.resolved}/${s.expectedDone} resolved, ${s.missing} missing (earliest overdue ${Math.round(s.overdueByMs / 60000)}m)`,
+            )
+            .join("; "),
       );
-      stale = staleSections.reduce((n, s) => n + s.missing, 0);
-      if (staleSections.length > 0) {
-        console.warn(
-          "[live-tick] STALE playoff outcomes — re-poked the Valve oracle but these matches are overdue: " +
-            staleSections
-              .map(
-                (s) =>
-                  `section ${s.sectionId} ${s.resolved}/${s.expectedDone} resolved, ${s.missing} missing (earliest overdue ${Math.round(s.overdueByMs / 60000)}m)`,
-              )
-              .join("; "),
-        );
-      }
     }
   } catch (e) {
     console.error("[live-tick] stale-outcome watchdog failed (non-fatal):", e instanceof Error ? e.message : e);
