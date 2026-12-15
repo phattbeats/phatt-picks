@@ -186,7 +186,9 @@ committed it. So silence the day after a draw means "not dated yet", not
    self-check hasn't run for 20 minutes, i.e. the in-process ticks have died).
    A failed scheduled run is a GitHub notification to the account that last
    edited the workflow. It doesn't fail on findings: those already arrive as
-   pushes (2). Each run's summary lists them.
+   pushes (2). Each run's summary lists them. It sends a named User-Agent
+   (`hotline-autopilot-watch/1.0`): Cloudflare answers curl's default one from
+   GitHub's runners with a challenge (403), which reads as "down".
 
 **Every edit is a commit plus a deploy.** Follow the deploy rules in section 6.
 
