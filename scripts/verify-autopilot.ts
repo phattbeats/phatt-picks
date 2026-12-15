@@ -23,6 +23,7 @@ import {
   VALVE_LOCK_SLACK_MS,
   type SectionSnapshot,
 } from "../src/lib/autopilot-core.ts";
+import { readFileSync } from "node:fs";
 import { EVENTS, playoffSectionIdsFor, sectionsInPlayOrder, validateEventRevealConfig, type EventConfig } from "../src/lib/events-core.ts";
 import { derivePlayoffLocks, stageLocksFromSchedule } from "../src/lib/lock-schedule-core.ts";
 
@@ -255,6 +256,11 @@ console.log("\nautopilot - self-check heartbeat (PHA-5863)");
   check("live, never ran after the boot grace → not ok", !selfCheckOk({ status: "live", lastRunAtMs: null, uptimeMs: up, nowMs: now }));
   check("fresh boot, not run yet → ok", selfCheckOk({ status: "live", lastRunAtMs: null, uptimeMs: 60_000, nowMs: now }));
   check("archived → always ok", selfCheckOk({ status: "archived", lastRunAtMs: null, uptimeMs: up, nowMs: now }));
+  // The tick (instrumentation bundle) writes it and the route (app bundle) reads
+  // it: module state would be two copies. Found live on the first deploy.
+  const io = readFileSync(new URL("../src/lib/autopilot.ts", import.meta.url), "utf8");
+  check("the heartbeat lives on globalThis, shared across Next bundles",
+    /Symbol\.for\("hotline\.autopilot\.lastRunAtMs"\)/.test(io) && !/^let lastRunAtMs/m.test(io));
 }
 
 console.log(`\nautopilot: ${pass} passed, ${fail} failed`);
